@@ -10,7 +10,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,8 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -91,7 +88,6 @@ fun CurrencyRowItem(
     val clipboard = LocalClipboard.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val focusRequester = remember { FocusRequester() }
 
     var isFocused by remember { mutableStateOf(false) }
     var fieldValue by remember(row.id) {
@@ -256,18 +252,10 @@ fun CurrencyRowItem(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 val currentText = fieldValue.text
-                val interactionSource = remember { MutableInteractionSource() }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                        ) {
-                            focusRequester.requestFocus()
-                        },
+                    modifier = Modifier.weight(1f),
                 ) {
                     Box(
                         modifier = Modifier.weight(1f),
@@ -317,7 +305,7 @@ fun CurrencyRowItem(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .focusRequester(focusRequester)
+                                .padding(vertical = 8.dp)
                                 .onFocusChanged { focusState ->
                                     isFocused = focusState.isFocused
                                     fieldValue = syncRowFieldValue(fieldValue, row, focusState.isFocused)
@@ -326,7 +314,7 @@ fun CurrencyRowItem(
                     }
 
                     AnimatedVisibility(
-                        visible = isFocused && currentText.isNotEmpty() && !row.isRateMissing,
+                        visible = isFocused && currentText.isNotEmpty(),
                         enter = fadeIn() + scaleIn(),
                         exit = fadeOut() + scaleOut(),
                     ) {

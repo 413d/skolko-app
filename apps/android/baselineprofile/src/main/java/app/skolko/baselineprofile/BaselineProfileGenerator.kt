@@ -24,7 +24,7 @@ class BaselineProfileGenerator {
         ) {
             pressHome()
             startActivityAndWait()
-            device.wait(Until.hasObject(By.text("SKOLKO")), 5_000)
+            device.wait(Until.hasObject(By.text("Skolko")), 5_000)
         }
     }
 
@@ -36,7 +36,7 @@ class BaselineProfileGenerator {
         ) {
             pressHome()
             startActivityAndWait()
-            device.wait(Until.hasObject(By.text("SKOLKO")), 5_000)
+            device.wait(Until.hasObject(By.text("Skolko")), 5_000)
             device.waitForIdle()
 
             // Exercise the currency picker sheet when rates are available.

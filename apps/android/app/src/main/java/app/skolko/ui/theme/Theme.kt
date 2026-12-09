@@ -8,9 +8,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -22,30 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.skolko.R
 import app.skolko.domain.ThemeMode
-
-@Immutable
-data class SkolkoExtendedColors(
-    val copyContainer: Color,
-    val onCopyContainer: Color,
-    val deleteContainer: Color,
-    val onDeleteContainer: Color,
-)
-
-private val DarkExtendedColors = SkolkoExtendedColors(
-    copyContainer = Color(0xFF192920),
-    onCopyContainer = Color(0xFF86EFAC),
-    deleteContainer = Color(0xFF381818),
-    onDeleteContainer = Color(0xFFF87171),
-)
-
-private val LightExtendedColors = SkolkoExtendedColors(
-    copyContainer = Color(0xFFDCFCE7),
-    onCopyContainer = Color(0xFF15803D),
-    deleteContainer = Color(0xFFFEE2E2),
-    onDeleteContainer = Color(0xFFDC2626),
-)
-
-val LocalSkolkoColors = staticCompositionLocalOf { DarkExtendedColors }
 
 private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFFFAFAF9),
@@ -227,13 +200,10 @@ fun SkolkoTheme(
     darkTheme: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
-    CompositionLocalProvider(LocalSkolkoColors provides extendedColors) {
-        MaterialTheme(
-            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
-            typography = SkolkoTypography,
-            shapes = SkolkoShapes,
-            content = content,
-        )
-    }
+    MaterialTheme(
+        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        typography = SkolkoTypography,
+        shapes = SkolkoShapes,
+        content = content,
+    )
 }
