@@ -1,0 +1,18 @@
+# Local secrets & environment files
+apps/android/.env
+apps/android/.env.local
+apps/android/local.properties
+apps/android/keystore.properties
+*.jks
+*.keystore
+
+# Gradle & build outputs
+apps/android/.gradle/
+apps/android/.kotlin/
+apps/android/**/build/
+apps/android/captures/
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store

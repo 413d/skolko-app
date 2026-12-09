@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Skolko</string>
+
+    <string name="cd_logo">Skolko</string>
+    <string name="cd_theme_system">Theme: system</string>
+    <string name="cd_theme_light">Theme: light</string>
+    <string name="cd_theme_dark">Theme: dark</string>
+    <string name="cd_group_menu">Group options</string>
+    <string name="cd_clear_amount">Clear amount</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_copy_amount">Copy amount</string>
+    <string name="cd_copied">Copied</string>
+    <string name="cd_delete_currency">Remove currency</string>
+    <string name="cd_add_group">New group</string>
+    <string name="cd_change_currency">Change currency</string>
+    <string name="cd_drag_handle">Reorder currency</string>
+
+    <string name="rates_updated">Updated %1$s</string>
+    <string name="rates_offline">Offline · Retry</string>
+    <string name="rates_refreshing">Refreshing rates</string>
+    <string name="rates_unavailable_title">Rates unavailable</string>
+    <string name="rates_unavailable_body">Check your connection and try again.</string>
+    <string name="rates_retry">Try again</string>
+
+    <string name="add_currency">Add currency</string>
+    <string name="rename_group">Rename group</string>
+    <string name="delete_group">Delete group</string>
+    <string name="new_group">New group</string>
+    <string name="group_name_label">Group name</string>
+    <string name="search_currencies">Search currencies</string>
+    <string name="currency_added">Added</string>
+    <string name="no_currencies">No currencies found</string>
+    <string name="empty_group_currencies">No currencies added yet.</string>
+    <string name="delete_group_title">Delete “%1$s”?</string>
+    <string name="delete_group_body">Its currencies and amounts will be removed.</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_create">Create</string>
+    <string name="action_delete">Delete</string>
+</resources>
