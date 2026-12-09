@@ -3,7 +3,7 @@
     <style name="Theme.Skolko" parent="android:Theme.Material.Light.NoActionBar" />
 
     <style name="Theme.Skolko.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FFFFFF</item>
+        <item name="windowSplashScreenBackground">#F5F4F1</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_skolko_splash</item>
         <item name="postSplashScreenTheme">@style/Theme.Skolko</item>
     </style>
