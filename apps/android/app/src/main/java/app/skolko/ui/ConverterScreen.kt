@@ -50,6 +50,7 @@ import app.skolko.R
 import app.skolko.ui.components.CurrencyPickerSheet
 import app.skolko.ui.components.CurrencyRowItem
 import app.skolko.ui.components.DeleteGroupDialog
+import app.skolko.ui.components.GroupActionsSheet
 import app.skolko.ui.components.GroupNameDialog
 import app.skolko.ui.components.GroupStrip
 import app.skolko.ui.components.SkolkoTopBar
@@ -73,8 +74,9 @@ fun ConverterScreen(
 
     var pickerTarget by remember { mutableStateOf<PickerTarget?>(null) }
     var showCreateGroup by remember { mutableStateOf(false) }
-    var showRenameGroup by remember { mutableStateOf(false) }
-    var showDeleteGroup by remember { mutableStateOf(false) }
+    var actionGroupId by remember { mutableStateOf<String?>(null) }
+    var renameGroupId by remember { mutableStateOf<String?>(null) }
+    var deleteGroupId by remember { mutableStateOf<String?>(null) }
 
     val haptic = LocalHapticFeedback.current
     val lazyListState = rememberLazyListState()
@@ -104,11 +106,9 @@ fun ConverterScreen(
 
             GroupStrip(
                 groups = state.groups,
-                canDeleteSelectedGroup = state.canDeleteSelectedGroup,
                 onSelectGroup = viewModel::onSelectGroup,
+                onOpenGroupActions = { groupId -> actionGroupId = groupId },
                 onOpenCreateGroup = { showCreateGroup = true },
-                onOpenRenameGroup = { showRenameGroup = true },
-                onOpenDeleteGroup = { showDeleteGroup = true },
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -235,21 +235,34 @@ fun ConverterScreen(
         )
     }
 
-    if (showRenameGroup) {
-        GroupNameDialog(
-            title = stringResource(R.string.rename_group),
-            confirmLabel = stringResource(R.string.action_save),
-            initialName = state.selectedGroupName,
-            onConfirm = { name -> viewModel.onRenameGroup(state.selectedGroupId, name) },
-            onDismiss = { showRenameGroup = false },
+    val targetActionGroup = actionGroupId?.let { id -> state.groups.firstOrNull { it.id == id } }
+    if (targetActionGroup != null) {
+        GroupActionsSheet(
+            groupName = targetActionGroup.name,
+            canDelete = state.canDeleteSelectedGroup,
+            onRename = { renameGroupId = targetActionGroup.id },
+            onDelete = { deleteGroupId = targetActionGroup.id },
+            onDismiss = { actionGroupId = null },
         )
     }
 
-    if (showDeleteGroup) {
+    val targetRenameGroup = renameGroupId?.let { id -> state.groups.firstOrNull { it.id == id } }
+    if (targetRenameGroup != null) {
+        GroupNameDialog(
+            title = stringResource(R.string.rename_group),
+            confirmLabel = stringResource(R.string.action_save),
+            initialName = targetRenameGroup.name,
+            onConfirm = { name -> viewModel.onRenameGroup(targetRenameGroup.id, name) },
+            onDismiss = { renameGroupId = null },
+        )
+    }
+
+    val targetDeleteGroup = deleteGroupId?.let { id -> state.groups.firstOrNull { it.id == id } }
+    if (targetDeleteGroup != null) {
         DeleteGroupDialog(
-            groupName = state.selectedGroupName,
-            onConfirm = { viewModel.onDeleteGroup(state.selectedGroupId) },
-            onDismiss = { showDeleteGroup = false },
+            groupName = targetDeleteGroup.name,
+            onConfirm = { viewModel.onDeleteGroup(targetDeleteGroup.id) },
+            onDismiss = { deleteGroupId = null },
         )
     }
 }
