@@ -4,7 +4,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import app.skolko.ui.CurrencyRowUi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CurrencyRowItemTest {
@@ -12,6 +14,7 @@ class CurrencyRowItemTest {
     private fun row(
         displayAmount: String = "",
         editAmount: String = "",
+        clipboardText: String? = null,
         isActive: Boolean = false,
         isRateMissing: Boolean = false,
     ) = CurrencyRowUi(
@@ -19,7 +22,7 @@ class CurrencyRowItemTest {
         currencyCode = "USD",
         displayAmount = displayAmount,
         editAmount = editAmount,
-        clipboardText = null,
+        clipboardText = clipboardText,
         isActive = isActive,
         isRateMissing = isRateMissing,
     )
@@ -186,5 +189,18 @@ class CurrencyRowItemTest {
             assertSame(syncedOnFocus, afterTapSelection)
             assertEquals(edit, afterTapSelection.text)
         }
+    }
+
+    @Test
+    fun canSwipeCopyRowRequiresClipboardTextAndAvailableRate() {
+        assertFalse(canSwipeCopyRow(row(clipboardText = null, isRateMissing = false)))
+        assertFalse(canSwipeCopyRow(row(clipboardText = "100 USD", isRateMissing = true)))
+        assertTrue(canSwipeCopyRow(row(clipboardText = "100 USD", isRateMissing = false)))
+    }
+
+    @Test
+    fun canLongPressDragRowDisabledWhileFocused() {
+        assertFalse(canLongPressDragRow(isFocused = true))
+        assertTrue(canLongPressDragRow(isFocused = false))
     }
 }

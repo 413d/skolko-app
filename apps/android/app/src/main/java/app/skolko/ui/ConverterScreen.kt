@@ -156,17 +156,22 @@ fun ConverterScreen(
                                         .weight(1f, fill = false),
                                 ) {
                                     items(state.rows, key = { it.id }) { row ->
-                                        ReorderableItem(reorderableState, key = row.id) { _ ->
+                                        ReorderableItem(reorderableState, key = row.id) { isDragging ->
                                             CurrencyRowItem(
                                                 row = row,
-                                                dragHandleModifier = Modifier.draggableHandle(
-                                                    onDragStarted = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    },
-                                                    onDragStopped = {
-                                                        viewModel.flushPendingSave()
-                                                    },
-                                                ),
+                                                currencyName = null,
+                                                isDragging = isDragging,
+                                                longPressDragModifier = { enabled ->
+                                                    Modifier.longPressDraggableHandle(
+                                                        enabled = enabled,
+                                                        onDragStarted = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        },
+                                                        onDragStopped = {
+                                                            viewModel.flushPendingSave()
+                                                        },
+                                                    )
+                                                },
                                                 onAmountChange = { text ->
                                                     viewModel.onAmountChange(row.id, text)
                                                 },
@@ -174,6 +179,7 @@ fun ConverterScreen(
                                                 onPickCurrency = {
                                                     pickerTarget = PickerTarget.ChangeRow(row.id)
                                                 },
+                                                onCopied = {},
                                                 onDelete = { viewModel.onRemoveRow(row.id) },
                                             )
                                         }
