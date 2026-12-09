@@ -10,11 +10,9 @@
     <string name="cd_clear_amount">Clear amount</string>
     <string name="cd_clear_search">Clear search</string>
     <string name="cd_copy_amount">Copy amount</string>
-    <string name="cd_copied">Copied</string>
     <string name="cd_delete_currency">Remove currency</string>
     <string name="cd_add_group">New group</string>
     <string name="cd_change_currency">Change currency</string>
-    <string name="cd_drag_handle">Reorder currency</string>
 
     <string name="rates_updated">Updated %1$s</string>
     <string name="rates_offline">Offline · Retry</string>

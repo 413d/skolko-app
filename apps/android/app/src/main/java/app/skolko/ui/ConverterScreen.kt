@@ -53,9 +53,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -96,7 +96,7 @@ fun ConverterScreen(
     var renameGroupId by remember { mutableStateOf<String?>(null) }
     var deleteGroupId by remember { mutableStateOf<String?>(null) }
 
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -278,7 +278,7 @@ fun ConverterScreen(
                                             pickerTarget = PickerTarget.ChangeRow(row.id)
                                         },
                                         onCopied = { code ->
-                                            val message = context.getString(R.string.copied_snackbar, code)
+                                            val message = resources.getString(R.string.copied_snackbar, code)
                                             scope.launch {
                                                 snackbarHostState.currentSnackbarData?.dismiss()
                                                 snackbarHostState.showSnackbar(
@@ -290,11 +290,11 @@ fun ConverterScreen(
                                         onDelete = {
                                             val snapshot = viewModel.onRemoveRow(row.id)
                                             if (snapshot != null) {
-                                                val message = context.getString(
+                                                val message = resources.getString(
                                                     R.string.removed_snackbar,
                                                     snapshot.row.currencyCode,
                                                 )
-                                                val undoLabel = context.getString(R.string.action_undo)
+                                                val undoLabel = resources.getString(R.string.action_undo)
                                                 scope.launch {
                                                     snackbarHostState.currentSnackbarData?.dismiss()
                                                     val result = snackbarHostState.showSnackbar(

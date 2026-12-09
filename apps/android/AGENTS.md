@@ -8,7 +8,7 @@ Native Android multi-currency converter (`applicationId = "app.skolko"`).
 
 - The screen shows named **groups** (default `"Fiat"` with `USD` and `EUR`). Each group is an ordered list of **rows** (currency code + amount).
 - Editing the amount in one row recalculates all other rows of the group instantly.
-- Per row: drag handle (reorder), clear (`×`), currency picker (`ModalBottomSheet`), copy (`<formatted> <CODE>`), delete. Per group: add / rename / delete (cannot delete the last remaining group). Button `"Add currency"`.
+- Per row: tonal card, long-press to reorder, clear (`×` while focused), currency picker (`ModalBottomSheet`), swipe-right to copy (`<formatted> <CODE>`), swipe-left to remove (with `Snackbar` + Undo). Per group: pill chips + `GroupActionsSheet` (`ModalBottomSheet`) to add / rename / delete (cannot delete the last remaining group). Floating pill button `"Add currency"` (hidden while keyboard is open).
 - Top bar supports cycling theme (`SYSTEM` → `LIGHT` → `DARK`).
 - Exchange rates are fetched **once per app start** (in the background, skipped if cache is `< 1h` old unless manually retried). After that no network is needed.
 - Rates and UI state are cached locally; the app works offline. The time of the last successful rates update is shown (e.g. `"08 Dec at 19:34"` or `"08 Dec 2025 at 19:34"` across years).
@@ -79,8 +79,8 @@ domain/
   GroupValidator.kt  RatesDateFormatter.kt
 ui/
   ConverterUiState.kt  ConverterViewModel.kt  ConverterScreen.kt
-  components/  SkolkoTopBar.kt  GroupStrip.kt  GroupDialogs.kt
-               CurrencyRowItem.kt  CurrencyPickerSheet.kt
+  components/  SkolkoTopBar.kt  GroupStrip.kt  GroupActionsSheet.kt  GroupDialogs.kt
+               CurrencyDisplayNames.kt  CurrencyRowItem.kt  CurrencyPickerSheet.kt
   theme/       Theme.kt
 ```
 
