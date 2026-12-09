@@ -635,6 +635,109 @@ class ConverterViewModelTest {
         assertEquals(2, store.savedUiStates.size)
     }
 
+    @Test
+    fun removeRowReturnsSnapshotAndRestoreReinsertsAtOriginalIndexAndActiveAmount() = runTest(testDispatcher) {
+        val store = FakeAppStore(InitialSnapshot(defaultUiData(), defaultRates()))
+        val vm = createVm(store = store)
+        advanceUntilIdle()
+
+        vm.onAmountChange("r-usd", "50")
+        runCurrent()
+
+        val snapshot = vm.onRemoveRow("r-usd")
+        runCurrent()
+
+        requireNotNull(snapshot)
+        assertEquals("g1", snapshot.groupId)
+        assertEquals(0, snapshot.index)
+        assertTrue(snapshot.wasActive)
+        assertEquals("50", snapshot.previousActiveAmount)
+        assertEquals(listOf("EUR"), vm.uiState.value.rows.map { it.currencyCode })
+
+        vm.onRestoreRow(snapshot)
+        runCurrent()
+
+        val restored = vm.uiState.value
+        assertEquals(listOf("USD", "EUR"), restored.rows.map { it.currencyCode })
+        assertTrue(restored.rows[0].isActive)
+        assertEquals("50", restored.rows[0].displayAmount)
+        assertEquals("46", restored.rows[1].displayAmount)
+        assertEquals("50", store.savedUiStates.last().groups.first().activeAmount)
+    }
+
+    @Test
+    fun restoreRowClampsIndexAndSkipsDuplicateCurrencyCode() = runTest(testDispatcher) {
+        val vm = createVm()
+        advanceUntilIdle()
+
+        val snapshot = vm.onRemoveRow("r-eur")
+        runCurrent()
+        requireNotNull(snapshot)
+
+        // Remove remaining row so index=1 would be out of bounds
+        vm.onRemoveRow("r-usd")
+        runCurrent()
+        assertTrue(vm.uiState.value.rows.isEmpty())
+
+        vm.onRestoreRow(snapshot)
+        runCurrent()
+        assertEquals(listOf("EUR"), vm.uiState.value.rows.map { it.currencyCode })
+
+        // Restoring again should skip duplicate EUR
+        vm.onRestoreRow(snapshot)
+        runCurrent()
+        assertEquals(listOf("EUR"), vm.uiState.value.rows.map { it.currencyCode })
+    }
+
+    @Test
+    fun restoreRowTargetsOriginalGroupEvenAfterSwitchingGroups() = runTest(testDispatcher) {
+        val twoGroups = AppUiData(
+            groups = listOf(
+                CurrencyGroup(
+                    id = "g1",
+                    name = "Fiat",
+                    rows = listOf(
+                        CurrencyRow(id = "r-usd", currencyCode = "USD"),
+                        CurrencyRow(id = "r-eur", currencyCode = "EUR"),
+                    ),
+                    activeRowId = "r-usd",
+                    activeAmount = "100",
+                ),
+                CurrencyGroup(
+                    id = "g2",
+                    name = "Travel",
+                    rows = listOf(
+                        CurrencyRow(id = "r-gel", currencyCode = "GEL"),
+                    ),
+                    activeRowId = "r-gel",
+                    activeAmount = "10",
+                ),
+            ),
+            selectedGroupId = "g1",
+            themeMode = ThemeMode.SYSTEM,
+        )
+        val vm = createVm(store = FakeAppStore(InitialSnapshot(twoGroups, defaultRates())))
+        advanceUntilIdle()
+
+        val snapshot = vm.onRemoveRow("r-eur")
+        runCurrent()
+        requireNotNull(snapshot)
+
+        vm.onSelectGroup("g2")
+        runCurrent()
+        assertEquals(listOf("GEL"), vm.uiState.value.rows.map { it.currencyCode })
+
+        vm.onRestoreRow(snapshot)
+        runCurrent()
+        // Current group g2 stays untouched
+        assertEquals(listOf("GEL"), vm.uiState.value.rows.map { it.currencyCode })
+
+        // Switching back to g1 shows EUR restored at index 1
+        vm.onSelectGroup("g1")
+        runCurrent()
+        assertEquals(listOf("USD", "EUR"), vm.uiState.value.rows.map { it.currencyCode })
+    }
+
     private class FakeAppStore(
         private val initial: InitialSnapshot,
         private val onSaveUiState: suspend (AppUiData) -> Unit = {},

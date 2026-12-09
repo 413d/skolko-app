@@ -138,17 +138,61 @@ class ConverterViewModel(
         }
     }
 
-    fun onRemoveRow(rowId: String) {
+    fun onRemoveRow(rowId: String): DeletedRowSnapshot? {
+        var snapshot: DeletedRowSnapshot? = null
         updateSelectedGroup(persist = PersistMode.IMMEDIATE) { group ->
-            val updatedRows = group.rows.filterNot { it.id == rowId }
-            if (updatedRows.size == group.rows.size) {
+            val index = group.rows.indexOfFirst { it.id == rowId }
+            if (index < 0) {
                 group
-            } else if (group.activeRowId == rowId) {
-                group.copy(rows = updatedRows, activeRowId = null, activeAmount = "")
             } else {
-                group.copy(rows = updatedRows)
+                val removedRow = group.rows[index]
+                val wasActive = group.activeRowId == rowId
+                snapshot = DeletedRowSnapshot(
+                    groupId = group.id,
+                    row = removedRow,
+                    index = index,
+                    wasActive = wasActive,
+                    previousActiveAmount = if (wasActive) group.activeAmount else "",
+                )
+                val updatedRows = group.rows.toMutableList().apply { removeAt(index) }
+                if (wasActive) {
+                    group.copy(rows = updatedRows, activeRowId = null, activeAmount = "")
+                } else {
+                    group.copy(rows = updatedRows)
+                }
             }
         }
+        return snapshot
+    }
+
+    fun onRestoreRow(snapshot: DeletedRowSnapshot) {
+        val current = appData.value ?: return
+        var changed = false
+        val updatedGroups = current.groups.map { group ->
+            if (group.id != snapshot.groupId) {
+                group
+            } else if (group.rows.any { it.currencyCode == snapshot.row.currencyCode || it.id == snapshot.row.id }) {
+                group
+            } else {
+                val insertAt = snapshot.index.coerceIn(0, group.rows.size)
+                val updatedRows = group.rows.toMutableList().apply { add(insertAt, snapshot.row) }
+                val shouldRestoreActive = snapshot.wasActive &&
+                    group.activeRowId == null &&
+                    group.activeAmount.isEmpty()
+                changed = true
+                if (shouldRestoreActive) {
+                    group.copy(
+                        rows = updatedRows,
+                        activeRowId = snapshot.row.id,
+                        activeAmount = snapshot.previousActiveAmount,
+                    )
+                } else {
+                    group.copy(rows = updatedRows)
+                }
+            }
+        }
+        if (!changed) return
+        updateAppData(current.copy(groups = updatedGroups), PersistMode.IMMEDIATE)
     }
 
     fun onMoveRow(from: Int, to: Int) {

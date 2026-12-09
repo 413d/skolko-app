@@ -1,7 +1,17 @@
 package app.skolko.ui
 
 import androidx.compose.runtime.Immutable
+import app.skolko.domain.CurrencyRow
 import app.skolko.domain.ThemeMode
+
+@Immutable
+data class DeletedRowSnapshot(
+    val groupId: String,
+    val row: CurrencyRow,
+    val index: Int,
+    val wasActive: Boolean,
+    val previousActiveAmount: String,
+)
 
 @Immutable
 data class CurrencyRowUi(

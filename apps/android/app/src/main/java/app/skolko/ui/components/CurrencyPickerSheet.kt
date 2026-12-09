@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.skolko.R
 import app.skolko.ui.theme.SkolkoCurrencyCodeStyle
-import java.util.Currency
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -176,13 +175,6 @@ fun CurrencyPickerSheet(
         }
     }
 }
-
-internal fun buildIsoDisplayNames(): Map<String, String?> =
-    Currency.getAvailableCurrencies().associate { currency ->
-        val code = currency.currencyCode.uppercase(Locale.ROOT)
-        val name = currency.displayName
-        code to (if (name.equals(code, ignoreCase = true)) null else name)
-    }
 
 internal fun filterCurrencies(
     availableCurrencies: List<String>,
