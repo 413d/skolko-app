@@ -1,44 +1,60 @@
 package app.skolko.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +70,8 @@ import app.skolko.ui.components.GroupActionsSheet
 import app.skolko.ui.components.GroupNameDialog
 import app.skolko.ui.components.GroupStrip
 import app.skolko.ui.components.SkolkoTopBar
+import app.skolko.ui.components.buildIsoDisplayNames
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -78,15 +96,27 @@ fun ConverterScreen(
     var renameGroupId by remember { mutableStateOf<String?>(null) }
     var deleteGroupId by remember { mutableStateOf<String?>(null) }
 
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val isoDisplayNames = remember { buildIsoDisplayNames() }
+
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
         viewModel.onMoveRow(from.index, to.index)
     }
 
+    val bodyState = resolveCardBodyState(state)
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val showAddFab = state.loaded &&
+        (bodyState == CardBodyState.ROWS || bodyState == CardBodyState.EMPTY_GROUP) &&
+        state.availableCurrencies.isNotEmpty() &&
+        !imeVisible
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets.navigationBars,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             SkolkoTopBar(
@@ -94,118 +124,190 @@ fun ConverterScreen(
                 onCycleTheme = viewModel::onCycleThemeMode,
             )
         },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    actionColor = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = showAddFab,
+                enter = fadeIn() + scaleIn(),
+                exit = fadeOut() + scaleOut(),
+            ) {
+                ExtendedFloatingActionButton(
+                    onClick = { pickerTarget = PickerTarget.AddRow },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 3.dp,
+                        pressedElevation = 6.dp,
+                    ),
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.add_currency),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    },
+                )
+            }
+        },
     ) { innerPadding ->
-        Column(
+        if (!state.loaded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            )
+            return@Scaffold
+        }
+
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = viewModel::onRetryRefresh,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .navigationBarsPadding()
                 .imePadding(),
         ) {
-            if (!state.loaded) return@Column
+            Column(modifier = Modifier.fillMaxSize()) {
+                GroupStrip(
+                    groups = state.groups,
+                    onSelectGroup = viewModel::onSelectGroup,
+                    onOpenGroupActions = { groupId -> actionGroupId = groupId },
+                    onOpenCreateGroup = { showCreateGroup = true },
+                )
 
-            GroupStrip(
-                groups = state.groups,
-                onSelectGroup = viewModel::onSelectGroup,
-                onOpenGroupActions = { groupId -> actionGroupId = groupId },
-                onOpenCreateGroup = { showCreateGroup = true },
-            )
+                RatesStatusBar(
+                    state = state,
+                    onRetry = viewModel::onRetryRefresh,
+                )
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    RatesStatusBar(
-                        state = state,
-                        onRetry = viewModel::onRetryRefresh,
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-
-                    when (val bodyState = resolveCardBodyState(state)) {
-                        CardBodyState.RATES_UNAVAILABLE -> {
+                when (bodyState) {
+                    CardBodyState.RATES_UNAVAILABLE -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
                             RatesUnavailableCard(onRetry = viewModel::onRetryRefresh)
                         }
-                        CardBodyState.SKELETON -> {
+                    }
+                    CardBodyState.SKELETON -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
                             RowsSkeleton()
                         }
-                        CardBodyState.EMPTY_GROUP,
-                        CardBodyState.ROWS -> {
-                            if (bodyState == CardBodyState.EMPTY_GROUP) {
+                    }
+                    CardBodyState.EMPTY_GROUP -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
                                 Text(
                                     text = stringResource(R.string.empty_group_currencies),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 24.dp),
+                                        .padding(horizontal = 24.dp, vertical = 32.dp),
                                 )
-                            } else {
-                                LazyColumn(
-                                    state = lazyListState,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f, fill = false),
-                                ) {
-                                    items(state.rows, key = { it.id }) { row ->
-                                        ReorderableItem(reorderableState, key = row.id) { isDragging ->
-                                            CurrencyRowItem(
-                                                row = row,
-                                                currencyName = null,
-                                                isDragging = isDragging,
-                                                longPressDragModifier = { enabled ->
-                                                    Modifier.longPressDraggableHandle(
-                                                        enabled = enabled,
-                                                        onDragStarted = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        },
-                                                        onDragStopped = {
-                                                            viewModel.flushPendingSave()
-                                                        },
-                                                    )
-                                                },
-                                                onAmountChange = { text ->
-                                                    viewModel.onAmountChange(row.id, text)
-                                                },
-                                                onClear = { viewModel.onClearRow(row.id) },
-                                                onPickCurrency = {
-                                                    pickerTarget = PickerTarget.ChangeRow(row.id)
-                                                },
-                                                onCopied = {},
-                                                onDelete = { viewModel.onRemoveRow(row.id) },
-                                            )
-                                        }
-                                    }
-                                }
                             }
-
-                            if (state.availableCurrencies.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                                OutlinedButton(
-                                    onClick = { pickerTarget = PickerTarget.AddRow },
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_add),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.add_currency),
-                                        style = MaterialTheme.typography.labelMedium,
+                        }
+                    }
+                    CardBodyState.ROWS -> {
+                        LazyColumn(
+                            state = lazyListState,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 6.dp,
+                                bottom = 96.dp,
+                            ),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            items(state.rows, key = { it.id }) { row ->
+                                ReorderableItem(reorderableState, key = row.id) { isDragging ->
+                                    CurrencyRowItem(
+                                        row = row,
+                                        currencyName = isoDisplayNames[row.currencyCode],
+                                        isDragging = isDragging,
+                                        longPressDragModifier = { enabled ->
+                                            Modifier.longPressDraggableHandle(
+                                                enabled = enabled,
+                                                onDragStarted = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onDragStopped = {
+                                                    viewModel.flushPendingSave()
+                                                },
+                                            )
+                                        },
+                                        onAmountChange = { text ->
+                                            viewModel.onAmountChange(row.id, text)
+                                        },
+                                        onClear = { viewModel.onClearRow(row.id) },
+                                        onPickCurrency = {
+                                            pickerTarget = PickerTarget.ChangeRow(row.id)
+                                        },
+                                        onCopied = { code ->
+                                            val message = context.getString(R.string.copied_snackbar, code)
+                                            scope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(
+                                                    message = message,
+                                                    duration = SnackbarDuration.Short,
+                                                )
+                                            }
+                                        },
+                                        onDelete = {
+                                            val snapshot = viewModel.onRemoveRow(row.id)
+                                            if (snapshot != null) {
+                                                val message = context.getString(
+                                                    R.string.removed_snackbar,
+                                                    snapshot.row.currencyCode,
+                                                )
+                                                val undoLabel = context.getString(R.string.action_undo)
+                                                scope.launch {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    val result = snackbarHostState.showSnackbar(
+                                                        message = message,
+                                                        actionLabel = undoLabel,
+                                                        duration = SnackbarDuration.Short,
+                                                    )
+                                                    if (result == SnackbarResult.ActionPerformed) {
+                                                        viewModel.onRestoreRow(snapshot)
+                                                    }
+                                                }
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -245,7 +347,7 @@ fun ConverterScreen(
     if (targetActionGroup != null) {
         GroupActionsSheet(
             groupName = targetActionGroup.name,
-            canDelete = state.canDeleteSelectedGroup,
+            canDelete = state.groups.size > 1,
             onRename = { renameGroupId = targetActionGroup.id },
             onDelete = { deleteGroupId = targetActionGroup.id },
             onDismiss = { actionGroupId = null },
@@ -278,55 +380,49 @@ private fun RatesStatusBar(
     state: ConverterUiState,
     onRetry: () -> Unit,
 ) {
+    val label = when {
+        state.ratesUpdatedLabel != null ->
+            stringResource(R.string.rates_updated, state.ratesUpdatedLabel)
+        state.refreshing ->
+            stringResource(R.string.rates_refreshing)
+        else -> ""
+    }
+    val showOfflineRetry = !state.refreshing && state.refreshFailed && state.hasRates
+    if (label.isEmpty() && !showOfflineRetry) return
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        val label = when {
-            state.ratesUpdatedLabel != null ->
-                stringResource(R.string.rates_updated, state.ratesUpdatedLabel)
-            state.refreshing ->
-                stringResource(R.string.rates_refreshing)
-            else -> ""
-        }
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        when {
-            state.refreshing -> {
-                CircularProgressIndicator(
-                    strokeWidth = 1.5.dp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
+        if (showOfflineRetry) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onRetry)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_refresh),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp),
                 )
-            }
-            state.refreshFailed && state.hasRates -> {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onRetry)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_refresh),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.rates_offline),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.rates_offline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -334,26 +430,36 @@ private fun RatesStatusBar(
 
 @Composable
 private fun RatesUnavailableCard(onRetry: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = stringResource(R.string.rates_unavailable_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.rates_unavailable_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        TextButton(onClick = onRetry) {
-            Text(stringResource(R.string.rates_retry))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.rates_unavailable_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.rates_unavailable_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = onRetry,
+                shape = CircleShape,
+            ) {
+                Text(stringResource(R.string.rates_retry))
+            }
         }
     }
 }
@@ -363,16 +469,16 @@ private fun RowsSkeleton() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(12.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        repeat(2) {
+        repeat(3) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+                    .height(68.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
             )
         }
     }
