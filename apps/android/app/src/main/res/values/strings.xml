@@ -41,4 +41,17 @@
     <string name="removed_snackbar">Removed %1$s</string>
     <string name="swipe_copy">Copy</string>
     <string name="swipe_delete">Delete</string>
+
+    <string name="widget_name">Currency pairs</string>
+    <string name="widget_description">Track 1–5 currency exchange rates on your home screen.</string>
+    <string name="widget_empty_hint">Tap settings to choose pairs</string>
+    <string name="widget_no_rates">No cached rates</string>
+    <string name="widget_config_title">Widget pairs</string>
+    <string name="widget_pair_count">%1$d / %2$d</string>
+    <string name="widget_add_pair">Add pair</string>
+    <string name="widget_duplicate_warning">Remove duplicate pairs to save</string>
+    <string name="cd_widget_settings">Configure widget</string>
+    <string name="cd_widget_refresh">Refresh rates</string>
+    <string name="cd_swap_pair">Swap currencies</string>
+    <string name="cd_remove_pair">Remove pair</string>
 </resources>
