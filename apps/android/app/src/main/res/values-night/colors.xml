@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="skolko_splash_fg">#FAFAF9</color>
+    <color name="widget_surface">#171412</color>
+    <color name="widget_border">#2E2A26</color>
+    <color name="widget_text_primary">#FAFAF9</color>
+    <color name="widget_text_secondary">#9C958F</color>
+    <color name="widget_divider">#2E2A26</color>
 </resources>

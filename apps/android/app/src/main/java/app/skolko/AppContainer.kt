@@ -10,6 +10,10 @@ import app.skolko.data.rates.RatesSource
 import app.skolko.data.store.AppStore
 import app.skolko.data.store.DataStoreAppStore
 import app.skolko.domain.Converter
+import app.skolko.widget.CurrencyPairsWidgetUpdater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -57,7 +61,12 @@ class AppContainer(context: Context) {
         DefaultRatesRepository(
             source = ratesSource,
             store = appStore,
+            onRatesUpdated = { CurrencyPairsWidgetUpdater.notifyRatesUpdated(appContext) },
         )
+    }
+
+    val widgetScope: CoroutineScope by lazy {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     val converter: Converter by lazy {
