@@ -79,8 +79,41 @@ class WidgetRenderStateBuilderTest {
             RatesDateFormatter.format(rates.fetchedAtMillis, now, ZoneOffset.UTC),
             state.statusLabel,
         )
+        assertFalse(state.compact)
         assertFalse(state.isRefreshing)
         assertFalse(state.refreshFailed)
+    }
+
+    @Test
+    fun compactWidgetUsesCompactTimestampAndCompactFlag() {
+        val config = WidgetConfig(
+            listOf(
+                CurrencyPair("USD", "EUR"),
+                CurrencyPair("BTC", "USD"),
+                CurrencyPair("ETH", "USD"),
+            ),
+        )
+        val now = rates.fetchedAtMillis + 60_000L
+        val state = WidgetRenderStateBuilder.build(
+            config = config,
+            rates = rates,
+            converter = converter,
+            nowMillis = now,
+            compact = true,
+            locale = Locale.US,
+            zoneId = ZoneOffset.UTC,
+        )
+
+        assertTrue(state.compact)
+        assertEquals(
+            RatesDateFormatter.formatCompact(rates.fetchedAtMillis, now, ZoneOffset.UTC),
+            state.statusLabel,
+        )
+        assertTrue(CurrencyPairsWidgetUpdater.isCompactWidth(0))
+        assertTrue(CurrencyPairsWidgetUpdater.isCompactWidth(110))
+        assertTrue(CurrencyPairsWidgetUpdater.isCompactWidth(160))
+        assertFalse(CurrencyPairsWidgetUpdater.isCompactWidth(200))
+        assertFalse(CurrencyPairsWidgetUpdater.isCompactWidth(280))
     }
 
     @Test

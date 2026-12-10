@@ -46,6 +46,9 @@
     <string name="widget_description">Track 1–5 currency exchange rates on your home screen.</string>
     <string name="widget_empty_hint">Tap settings to choose pairs</string>
     <string name="widget_no_rates">No cached rates</string>
+    <string name="widget_no_rates_compact">No rates</string>
+    <string name="widget_refreshing_compact">Syncing…</string>
+    <string name="widget_offline_compact">Offline</string>
     <string name="widget_config_title">Widget pairs</string>
     <string name="widget_pair_count">%1$d / %2$d</string>
     <string name="widget_add_pair">Add pair</string>

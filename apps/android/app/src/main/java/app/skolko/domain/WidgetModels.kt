@@ -26,4 +26,5 @@ data class WidgetRenderState(
     val isRefreshing: Boolean = false,
     val refreshFailed: Boolean = false,
     val isConfigured: Boolean = true,
+    val compact: Boolean = false,
 )

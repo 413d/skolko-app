@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.net.toUri
@@ -32,16 +33,25 @@ object WidgetRenderStateBuilder {
         nowMillis: Long,
         isRefreshing: Boolean = false,
         refreshFailed: Boolean = false,
+        compact: Boolean = false,
         locale: Locale = Locale.getDefault(),
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): WidgetRenderState {
+        val statusLabel = rates?.let {
+            if (compact) {
+                RatesDateFormatter.formatCompact(it.fetchedAtMillis, nowMillis, zoneId)
+            } else {
+                RatesDateFormatter.format(it.fetchedAtMillis, nowMillis, zoneId)
+            }
+        }
         if (config == null || config.pairs.isEmpty()) {
             return WidgetRenderState(
                 rows = emptyList(),
-                statusLabel = rates?.let { RatesDateFormatter.format(it.fetchedAtMillis, nowMillis, zoneId) },
+                statusLabel = statusLabel,
                 isRefreshing = isRefreshing,
                 refreshFailed = refreshFailed,
                 isConfigured = false,
+                compact = compact,
             )
         }
         val rows = WidgetPairsFormatter.buildRows(
@@ -52,19 +62,24 @@ object WidgetRenderStateBuilder {
         )
         return WidgetRenderState(
             rows = rows,
-            statusLabel = rates?.let { RatesDateFormatter.format(it.fetchedAtMillis, nowMillis, zoneId) },
+            statusLabel = statusLabel,
             isRefreshing = isRefreshing,
             refreshFailed = refreshFailed,
             isConfigured = true,
+            compact = compact,
         )
     }
 }
 
 object CurrencyPairsWidgetUpdater {
     const val REFRESH_TIMEOUT_MS = 8_500L
+    internal const val COMPACT_WIDTH_THRESHOLD_DP = 200
     private const val REQUEST_CODE_OPEN_APP = 10_000
     private const val REQUEST_CODE_REFRESH = 10_001
     private const val REQUEST_CODE_CONFIG_OFFSET = 20_000
+
+    internal fun isCompactWidth(minWidthDp: Int): Boolean =
+        minWidthDp <= 0 || minWidthDp < COMPACT_WIDTH_THRESHOLD_DP
 
     private val ROW_CONTAINER_IDS = intArrayOf(
         R.id.widget_row_0,
@@ -139,6 +154,8 @@ object CurrencyPairsWidgetUpdater {
         val manager = AppWidgetManager.getInstance(appContext)
 
         for (appWidgetId in appWidgetIds) {
+            val minWidthDp = manager.getAppWidgetOptions(appWidgetId)
+                .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
             val renderState = WidgetRenderStateBuilder.build(
                 config = snapshot.configs[appWidgetId],
                 rates = rates,
@@ -146,6 +163,7 @@ object CurrencyPairsWidgetUpdater {
                 nowMillis = nowMillis,
                 isRefreshing = isRefreshing,
                 refreshFailed = refreshFailed,
+                compact = isCompactWidth(minWidthDp),
             )
             val views = buildRemoteViews(appContext, appWidgetId, renderState)
             manager.updateAppWidget(appWidgetId, views)
@@ -178,6 +196,10 @@ object CurrencyPairsWidgetUpdater {
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_currency_pairs)
 
+        val pairTextSizeSp = if (state.compact) 11f else 13.5f
+        val rateTextSizeSp = if (state.compact) 11.5f else 14f
+        val statusTextSizeSp = if (state.compact) 11f else 12f
+
         if (!state.isConfigured || state.rows.isEmpty()) {
             views.setViewVisibility(R.id.widget_empty_hint, View.VISIBLE)
             for (i in ROW_CONTAINER_IDS.indices) {
@@ -191,19 +213,31 @@ object CurrencyPairsWidgetUpdater {
                     views.setViewVisibility(ROW_CONTAINER_IDS[i], View.GONE)
                 } else {
                     views.setViewVisibility(ROW_CONTAINER_IDS[i], View.VISIBLE)
-                    views.setTextViewText(PAIR_TEXT_IDS[i], "${row.from} → ${row.to}")
+                    views.setTextViewText(PAIR_TEXT_IDS[i], "${row.from}/${row.to}")
                     views.setTextViewText(RATE_TEXT_IDS[i], row.formattedRate)
+                    views.setTextViewTextSize(PAIR_TEXT_IDS[i], TypedValue.COMPLEX_UNIT_SP, pairTextSizeSp)
+                    views.setTextViewTextSize(RATE_TEXT_IDS[i], TypedValue.COMPLEX_UNIT_SP, rateTextSizeSp)
                 }
             }
         }
 
-        val statusText = when {
-            state.isRefreshing -> context.getString(R.string.rates_refreshing)
-            state.refreshFailed -> context.getString(R.string.rates_offline)
-            state.statusLabel != null -> context.getString(R.string.rates_updated, state.statusLabel)
-            else -> context.getString(R.string.widget_no_rates)
+        val statusText = if (state.compact) {
+            when {
+                state.isRefreshing -> context.getString(R.string.widget_refreshing_compact)
+                state.refreshFailed -> context.getString(R.string.widget_offline_compact)
+                state.statusLabel != null -> state.statusLabel
+                else -> context.getString(R.string.widget_no_rates_compact)
+            }
+        } else {
+            when {
+                state.isRefreshing -> context.getString(R.string.rates_refreshing)
+                state.refreshFailed -> context.getString(R.string.rates_offline)
+                state.statusLabel != null -> context.getString(R.string.rates_updated, state.statusLabel)
+                else -> context.getString(R.string.widget_no_rates)
+            }
         }
         views.setTextViewText(R.id.widget_status, statusText)
+        views.setTextViewTextSize(R.id.widget_status, TypedValue.COMPLEX_UNIT_SP, statusTextSizeSp)
 
         val configPendingIntent = buildConfigPendingIntent(context, appWidgetId)
         val bodyPendingIntent = if (state.isConfigured) {

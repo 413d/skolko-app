@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import app.skolko.App
 import kotlinx.coroutines.launch
 
@@ -35,6 +36,23 @@ class CurrencyPairsWidgetProvider : AppWidgetProvider() {
         app.container.widgetScope.launch {
             try {
                 CurrencyPairsWidgetUpdater.updateWidgets(context, appWidgetIds)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        val app = context.applicationContext as? App ?: return
+        val pendingResult = goAsync()
+        app.container.widgetScope.launch {
+            try {
+                CurrencyPairsWidgetUpdater.updateWidgets(context, intArrayOf(appWidgetId))
             } finally {
                 pendingResult.finish()
             }
