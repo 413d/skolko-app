@@ -157,7 +157,9 @@ class WidgetConfigViewModel(
 
     fun save(onSaved: () -> Unit) {
         val current = localState.value
-        if (!current.loaded || current.saving || !WidgetConfigValidator.isValid(current.pairs)) return
+        val hasAvailableCurrencies = ratesRepository.rates.value?.sortedCodes?.isNotEmpty() == true
+        val blockedByEmptyRates = !hasAvailableCurrencies && (current.loadingRates || current.ratesLoadFailed)
+        if (!current.loaded || current.saving || blockedByEmptyRates || !WidgetConfigValidator.isValid(current.pairs)) return
         val config = WidgetConfig(pairs = WidgetConfigValidator.sanitize(current.pairs))
         if (config.pairs.size != current.pairs.size) return
 
@@ -223,6 +225,7 @@ class WidgetConfigViewModel(
             )
         }
         val availableCurrencies = rates?.sortedCodes.orEmpty()
+        val blockedByEmptyRates = availableCurrencies.isEmpty() && (local.loadingRates || local.ratesLoadFailed)
         val canAdd = local.pairs.size < WidgetConfig.MAX_PAIRS &&
             WidgetConfigValidator.nextAvailablePair(local.pairs, availableCurrencies) != null
 
@@ -233,7 +236,7 @@ class WidgetConfigViewModel(
             availableCurrencies = availableCurrencies,
             canAddPair = canAdd,
             canRemovePair = local.pairs.size > WidgetConfig.MIN_PAIRS,
-            canSave = WidgetConfigValidator.isValid(local.pairs) && !local.saving,
+            canSave = !blockedByEmptyRates && WidgetConfigValidator.isValid(local.pairs) && !local.saving,
             hasDuplicates = duplicates.isNotEmpty(),
             loadingRates = local.loadingRates,
             ratesLoadFailed = local.ratesLoadFailed,

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.net.toUri
 import app.skolko.App
 import app.skolko.MainActivity
 import app.skolko.R
@@ -232,6 +233,7 @@ object CurrencyPairsWidgetUpdater {
     private fun buildConfigPendingIntent(context: Context, appWidgetId: Int): PendingIntent {
         val intent = Intent(context, WidgetConfigActivity::class.java).apply {
             action = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
+            data = "skolko://widget/$appWidgetId".toUri()
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }

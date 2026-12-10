@@ -164,6 +164,7 @@ class WidgetConfigViewModelTest {
         assertTrue(vm.uiState.value.ratesLoadFailed)
         assertFalse(vm.uiState.value.loadingRates)
         assertTrue(vm.uiState.value.availableCurrencies.isEmpty())
+        assertFalse(vm.uiState.value.canSave)
 
         failNext = false
         vm.onRetryRates()
@@ -171,6 +172,7 @@ class WidgetConfigViewModelTest {
 
         assertEquals(listOf(false, true), refreshForces)
         assertFalse(vm.uiState.value.ratesLoadFailed)
+        assertTrue(vm.uiState.value.canSave)
         assertEquals(listOf("BTC", "ETH", "EUR", "GBP", "JPY", "USD"), vm.uiState.value.availableCurrencies)
         assertEquals("0.9234", vm.uiState.value.pairs.first().ratePreview)
     }
