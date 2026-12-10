@@ -12,6 +12,7 @@ Native Android multi-currency converter (`applicationId = "app.skolko"`).
 - Top bar supports cycling theme (`SYSTEM` → `LIGHT` → `DARK`).
 - Exchange rates are fetched **once per app start** (in the background, skipped if cache is `< 1h` old unless manually retried). After that no network is needed.
 - Rates and UI state are cached locally; the app works offline. The time of the last successful rates update is shown (e.g. `"08 Dec at 19:34"` or `"08 Dec 2025 at 19:34"` across years).
+- Home screen widget (`CurrencyPairsWidgetProvider`): displays 1–5 manually selected currency pairs (defaults: `USD → EUR`, `BTC → USD`, `ETH → USD`) reading from the shared local rates cache with zero periodic background updates (`updatePeriodMillis = 0`), auto-syncing whenever the app updates cached rates, plus an inline manual refresh button and Compose `WidgetConfigActivity`.
 
 ## Priorities (in this order)
 
@@ -29,7 +30,7 @@ Native Android multi-currency converter (`applicationId = "app.skolko"`).
 - Manual DI: one `AppContainer` created lazily in `App`. No DI framework.
 - No navigation library for v1: dialogs and `ModalBottomSheet`. If real screens are ever needed, use **Navigation 3** (`androidx.navigation3`), never Navigation 2 / `NavHost`.
 - Network: **OkHttp** + **kotlinx.serialization** (`JsonElement`)
-- Storage: **DataStore (Preferences)** (`skolko_prefs`) holding two JSON keys (`ui_state` and `cached_rates`) serialized via `kotlinx.serialization`
+- Storage: **DataStore (Preferences)** (`skolko_prefs`) holding three JSON keys (`ui_state`, `cached_rates`, and `widget_configs`) serialized via `kotlinx.serialization`
 - Reordering: `sh.calvin.reorderable`
 - Build: Gradle Kotlin DSL, version catalog (`gradle/libs.versions.toml`), **KSP** if annotation processing is ever needed
 - Tests: JUnit 4, `kotlinx-coroutines-test`, Turbine
@@ -39,7 +40,7 @@ Versions live in `apps/android/gradle/libs.versions.toml`. Never invent or guess
 
 ## Forbidden
 
-Hilt / Dagger / Koin, Retrofit, Gson / Moshi, Room, SharedPreferences, LiveData, RxJava, XML layouts, Fragments, Accompanist, kapt, `material-icons-extended`, Firebase / analytics / ads / crash SDKs, `GlobalScope`, blocking calls on the main thread, `Double` / `Float` for money.
+Hilt / Dagger / Koin, Retrofit, Gson / Moshi, Room, SharedPreferences, LiveData, RxJava, XML layouts (except the single `res/layout/widget_currency_pairs.xml` required for native `RemoteViews`), Fragments, Accompanist, kapt, `material-icons-extended`, Firebase / analytics / ads / crash SDKs, `GlobalScope`, blocking calls on the main thread, `Double` / `Float` for money.
 Adding any new dependency requires a one-line justification and maintainer approval in an issue or pull request.
 
 ## Startup rules
@@ -72,16 +73,22 @@ data/
   rates/HttpRatesSource.kt          OkHttp implementation (HTTPS-only)
   rates/FallbackRatesSource.kt      primary -> single fallback wrapper (rethrows CancellationException)
   rates/RatesParser.kt              unified JsonElement parser (nested data, base+rates, keyed-base & flat maps)
-  store/AppStore.kt                 DataStore Preferences wrapper (ui_state + cached_rates)
+  store/AppStore.kt                 DataStore Preferences wrapper (ui_state + cached_rates + widget_configs)
   store/StoredModels.kt             @Serializable storage DTOs + mappers
 domain/
   Models.kt  Converter.kt  AmountParser.kt  AmountFormatter.kt
-  GroupValidator.kt  RatesDateFormatter.kt
+  GroupValidator.kt  RatesDateFormatter.kt  WidgetModels.kt  WidgetPairsFormatter.kt
 ui/
   ConverterUiState.kt  ConverterViewModel.kt  ConverterScreen.kt
   components/  SkolkoTopBar.kt  GroupStrip.kt  GroupActionsSheet.kt  GroupDialogs.kt
                CurrencyDisplayNames.kt  CurrencyRowItem.kt  CurrencyPickerSheet.kt
   theme/       Theme.kt
+widget/
+  CurrencyPairsWidgetProvider.kt    native AppWidgetProvider (onUpdate, onDeleted, ACTION_REFRESH)
+  CurrencyPairsWidgetUpdater.kt     WidgetRenderStateBuilder + RemoteViews binder + bounded refresh
+  WidgetConfigActivity.kt           Compose host for ACTION_APPWIDGET_CONFIGURE
+  WidgetConfigScreen.kt             1–5 pair editor reusing SkolkoTheme & CurrencyPickerSheet
+  WidgetConfigViewModel.kt          pair editing, validation, and empty-cache initial rates load
 ```
 
 ## Environment & Rates Source
