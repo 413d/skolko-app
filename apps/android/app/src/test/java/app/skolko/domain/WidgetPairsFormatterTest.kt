@@ -45,6 +45,45 @@ class WidgetPairsFormatterTest {
     }
 
     @Test
+    fun buildRowsCompactModeCapsFractionDigitsForLargeRates() {
+        val liveLikeRates = RatesSnapshot(
+            base = "USD",
+            rates = mapOf(
+                "USD" to BigDecimal("1"),
+                "EUR" to BigDecimal("0.92344"),
+                "JPY" to BigDecimal("154.216"),
+                "BTC" to BigDecimal("0.000010159284"), // ~98,432.133 USD
+                "ETH" to BigDecimal("0.0003934"), // ~2,541.942 USD
+            ),
+            fetchedAtMillis = 1_700_000_000_000L,
+        )
+        val pairs = listOf(
+            CurrencyPair("USD", "EUR"),
+            CurrencyPair("USD", "JPY"),
+            CurrencyPair("BTC", "USD"),
+            CurrencyPair("ETH", "USD"),
+        )
+
+        val compactRows = WidgetPairsFormatter.buildRows(
+            pairs = pairs,
+            rates = liveLikeRates,
+            converter = converter,
+            locale = Locale.US,
+            compact = true,
+        )
+
+        assertEquals(
+            listOf(
+                WidgetPairRow("USD", "EUR", "0.9234"),
+                WidgetPairRow("USD", "JPY", "154.22"),
+                WidgetPairRow("BTC", "USD", "98,432"),
+                WidgetPairRow("ETH", "USD", "2,542"),
+            ),
+            compactRows,
+        )
+    }
+
+    @Test
     fun buildRowsReturnsDashWhenRatesNullOrCurrencyMissingOrNonPositive() {
         val pairs = listOf(
             CurrencyPair("USD", "EUR"),

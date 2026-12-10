@@ -6,7 +6,10 @@ import app.skolko.domain.RatesDateFormatter
 import app.skolko.domain.RatesSnapshot
 import app.skolko.domain.WidgetConfig
 import app.skolko.domain.WidgetPairRow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -18,6 +21,7 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.time.ZoneOffset
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WidgetRenderStateBuilderTest {
@@ -169,5 +173,88 @@ class WidgetRenderStateBuilderTest {
                 Result.success(Unit)
             },
         )
+    }
+
+    @Test
+    fun resolveSizingKeepsFiveRowsCompactOnShortWideTilesAndRoomyWhenTall() {
+        val twoByTwo = CurrencyPairsWidgetUpdater.resolveSizing(
+            minWidthDp = 110,
+            minHeightDp = 110,
+            rowCount = 5,
+        )
+        assertTrue(twoByTwo.compactWidth)
+        assertTrue(twoByTwo.compactVertical)
+        assertEquals(11f, twoByTwo.pairTextSizeSp, 0.01f)
+
+        val fourByTwoFiveRows = CurrencyPairsWidgetUpdater.resolveSizing(
+            minWidthDp = 280,
+            minHeightDp = 110,
+            rowCount = 5,
+        )
+        assertFalse(fourByTwoFiveRows.compactWidth)
+        assertTrue(fourByTwoFiveRows.compactVertical)
+        assertEquals(11f, fourByTwoFiveRows.pairTextSizeSp, 0.01f)
+
+        val fourByThreeFiveRows = CurrencyPairsWidgetUpdater.resolveSizing(
+            minWidthDp = 280,
+            minHeightDp = 200,
+            rowCount = 5,
+        )
+        assertFalse(fourByThreeFiveRows.compactWidth)
+        assertFalse(fourByThreeFiveRows.compactVertical)
+        assertEquals(13.5f, fourByThreeFiveRows.pairTextSizeSp, 0.01f)
+    }
+
+    @Test
+    fun exclusiveRefreshCoalescesConcurrentTapsToSingleNetworkCall() = runTest {
+        val inFlight = AtomicBoolean(false)
+        val gate = CompletableDeferred<Unit>()
+        var starts = 0
+        var refreshes = 0
+        val finishResults = mutableListOf<Boolean>()
+
+        val first = async {
+            CurrencyPairsWidgetUpdater.runExclusiveRefresh(
+                inFlight = inFlight,
+                timeoutMs = 5_000L,
+                onStart = { starts++ },
+                refresh = {
+                    refreshes++
+                    gate.await()
+                    Result.success(Unit)
+                },
+                onFinish = { finishResults += it },
+            )
+        }
+        val second = async {
+            // Ensure first acquires inFlight before second runs
+            while (!inFlight.get()) {
+                delay(1)
+            }
+            CurrencyPairsWidgetUpdater.runExclusiveRefresh(
+                inFlight = inFlight,
+                timeoutMs = 5_000L,
+                onStart = { starts++ },
+                refresh = {
+                    refreshes++
+                    Result.failure(IOException("should not run"))
+                },
+                onFinish = { finishResults += it },
+            )
+        }
+
+        while (!inFlight.get()) {
+            delay(1)
+        }
+        val secondResult = second.await()
+        assertFalse(secondResult)
+        gate.complete(Unit)
+        val firstResult = first.await()
+
+        assertTrue(firstResult)
+        assertEquals(1, starts)
+        assertEquals(1, refreshes)
+        assertEquals(listOf(true), finishResults)
+        assertFalse(inFlight.get())
     }
 }

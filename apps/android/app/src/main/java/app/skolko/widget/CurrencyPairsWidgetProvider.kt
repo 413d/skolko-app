@@ -3,28 +3,12 @@ package app.skolko.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import app.skolko.App
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class CurrencyPairsWidgetProvider : AppWidgetProvider() {
-
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_REFRESH) {
-            val app = context.applicationContext as? App ?: return
-            val pendingResult = goAsync()
-            app.container.widgetScope.launch {
-                try {
-                    CurrencyPairsWidgetUpdater.refreshFromWidget(context)
-                } finally {
-                    pendingResult.finish()
-                }
-            }
-            return
-        }
-        super.onReceive(context, intent)
-    }
 
     override fun onUpdate(
         context: Context,
@@ -36,6 +20,10 @@ class CurrencyPairsWidgetProvider : AppWidgetProvider() {
         app.container.widgetScope.launch {
             try {
                 CurrencyPairsWidgetUpdater.updateWidgets(context, appWidgetIds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Prevent widget IPC or storage failures from crashing the app process.
             } finally {
                 pendingResult.finish()
             }
@@ -53,6 +41,10 @@ class CurrencyPairsWidgetProvider : AppWidgetProvider() {
         app.container.widgetScope.launch {
             try {
                 CurrencyPairsWidgetUpdater.updateWidgets(context, intArrayOf(appWidgetId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Prevent widget IPC or storage failures from crashing the app process.
             } finally {
                 pendingResult.finish()
             }
@@ -65,13 +57,13 @@ class CurrencyPairsWidgetProvider : AppWidgetProvider() {
         app.container.widgetScope.launch {
             try {
                 app.container.appStore.deleteWidgetConfigs(appWidgetIds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Prevent DataStore write failures during cleanup from crashing the process.
             } finally {
                 pendingResult.finish()
             }
         }
-    }
-
-    companion object {
-        const val ACTION_REFRESH = "app.skolko.widget.ACTION_REFRESH"
     }
 }

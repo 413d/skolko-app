@@ -197,6 +197,21 @@ class RatesRepositoryTest {
         assertEquals(2, updateCallbacks)
     }
 
+    @Test
+    fun throwingOnRatesUpdatedDoesNotFailRefresh() = runTest {
+        val fresh = snapshot(fetchedAt = 20_000_000L)
+        val repo = DefaultRatesRepository(
+            source = FakeSource { fresh },
+            store = FakeStore(),
+            clock = { 20_000_000L },
+            onRatesUpdated = { throw IllegalStateException("widget manager unavailable") },
+        )
+
+        val result = repo.refresh(force = true)
+        assertTrue(result.isSuccess)
+        assertEquals(fresh, repo.rates.value)
+    }
+
     private class FakeSource(private val block: suspend () -> RatesSnapshot) : RatesSource {
         override suspend fun fetchLatest(): RatesSnapshot = block()
     }

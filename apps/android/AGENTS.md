@@ -84,8 +84,9 @@ ui/
                CurrencyDisplayNames.kt  CurrencyRowItem.kt  CurrencyPickerSheet.kt
   theme/       Theme.kt
 widget/
-  CurrencyPairsWidgetProvider.kt    native AppWidgetProvider (onUpdate, onDeleted, ACTION_REFRESH)
-  CurrencyPairsWidgetUpdater.kt     WidgetRenderStateBuilder + RemoteViews binder + bounded refresh
+  CurrencyPairsWidgetProvider.kt    native AppWidgetProvider (onUpdate, onAppWidgetOptionsChanged, onDeleted)
+  WidgetRefreshReceiver.kt          non-exported BroadcastReceiver for manual widget refresh
+  CurrencyPairsWidgetUpdater.kt     WidgetRenderStateBuilder + RemoteViews binder + bounded exclusive refresh
   WidgetConfigActivity.kt           Compose host for ACTION_APPWIDGET_CONFIGURE
   WidgetConfigScreen.kt             1–5 pair editor reusing SkolkoTheme & CurrencyPickerSheet
   WidgetConfigViewModel.kt          pair editing, validation, and empty-cache initial rates load

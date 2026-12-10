@@ -1,6 +1,9 @@
 package app.skolko.domain
 
 import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.NumberFormat
 import java.util.Locale
 
 object WidgetConfigValidator {
@@ -121,20 +124,44 @@ object WidgetConfigValidator {
 }
 
 object WidgetPairsFormatter {
+    private val THOUSAND = BigDecimal("1000")
+    private val HUNDRED = BigDecimal("100")
+
     fun buildRows(
         pairs: List<CurrencyPair>,
         rates: RatesSnapshot?,
         converter: Converter,
         locale: Locale = Locale.getDefault(),
+        compact: Boolean = false,
     ): List<WidgetPairRow> = pairs.map { pair ->
         val formatted = rates
             ?.let { snapshot -> converter.convert(BigDecimal.ONE, pair.from, pair.to, snapshot) }
-            ?.let { converted -> AmountFormatter.formatDisplay(converted, locale) }
+            ?.let { converted ->
+                if (compact) formatCompactRate(converted, locale) else AmountFormatter.formatDisplay(converted, locale)
+            }
             ?: "—"
         WidgetPairRow(
             from = pair.from,
             to = pair.to,
             formattedRate = formatted,
         )
+    }
+
+    private fun formatCompactRate(amount: BigDecimal, locale: Locale): String {
+        val normalized = if (amount.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO else amount
+        val abs = normalized.abs()
+        val maxFractionDigits = when {
+            abs >= THOUSAND -> 0
+            abs >= HUNDRED -> 2
+            else -> 4
+        }
+        val formatter = (NumberFormat.getNumberInstance(locale) as? DecimalFormat) ?: DecimalFormat()
+        formatter.isGroupingUsed = true
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = maxFractionDigits
+        formatter.roundingMode = RoundingMode.HALF_UP
+        val formatted = formatter.format(normalized)
+        val zeroPrefix = "${formatter.decimalFormatSymbols.minusSign}0"
+        return if (formatted == zeroPrefix) "0" else formatted
     }
 }

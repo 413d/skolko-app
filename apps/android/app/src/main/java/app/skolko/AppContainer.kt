@@ -11,6 +11,7 @@ import app.skolko.data.store.AppStore
 import app.skolko.data.store.DataStoreAppStore
 import app.skolko.domain.Converter
 import app.skolko.widget.CurrencyPairsWidgetUpdater
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,7 +67,11 @@ class AppContainer(context: Context) {
     }
 
     val widgetScope: CoroutineScope by lazy {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        CoroutineScope(
+            SupervisorJob() +
+                Dispatchers.IO +
+                CoroutineExceptionHandler { _, _ -> },
+        )
     }
 
     val converter: Converter by lazy {
