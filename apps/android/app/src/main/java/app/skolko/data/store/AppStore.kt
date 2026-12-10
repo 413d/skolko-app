@@ -13,8 +13,11 @@ import app.skolko.domain.CurrencyGroup
 import app.skolko.domain.CurrencyRow
 import app.skolko.domain.RatesSnapshot
 import app.skolko.domain.ThemeMode
+import app.skolko.domain.WidgetConfig
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.IOException
 
@@ -28,10 +31,19 @@ data class InitialSnapshot(
     val cachedRates: RatesSnapshot?,
 )
 
+data class WidgetsSnapshot(
+    val configs: Map<Int, WidgetConfig>,
+    val cachedRates: RatesSnapshot?,
+)
+
 interface AppStore {
     suspend fun loadInitial(): InitialSnapshot
     suspend fun saveUiState(uiData: AppUiData)
     suspend fun saveCachedRates(rates: RatesSnapshot)
+    suspend fun loadWidgetConfig(appWidgetId: Int): WidgetConfig?
+    suspend fun loadWidgetsSnapshot(appWidgetIds: IntArray): WidgetsSnapshot
+    suspend fun saveWidgetConfig(appWidgetId: Int, config: WidgetConfig)
+    suspend fun deleteWidgetConfigs(appWidgetIds: IntArray)
 }
 
 class DataStoreAppStore(
@@ -73,9 +85,73 @@ class DataStoreAppStore(
         }
     }
 
+    override suspend fun loadWidgetConfig(appWidgetId: Int): WidgetConfig? {
+        val prefs = readPreferences()
+        return decodeWidgetConfigs(prefs[WIDGET_CONFIGS_KEY])[appWidgetId.toString()]?.toDomainOrNull()
+    }
+
+    override suspend fun loadWidgetsSnapshot(appWidgetIds: IntArray): WidgetsSnapshot {
+        val prefs = readPreferences()
+        val cachedRates = prefs[CACHED_RATES_KEY]
+            ?.let { raw ->
+                runCatching { json.decodeFromString(StoredRates.serializer(), raw).toDomainOrNull() }.getOrNull()
+            }
+        val rawMap = decodeWidgetConfigs(prefs[WIDGET_CONFIGS_KEY])
+        val configs = buildMap<Int, WidgetConfig> {
+            for (id in appWidgetIds) {
+                val config = rawMap[id.toString()]?.toDomainOrNull() ?: continue
+                put(id, config)
+            }
+        }
+        return WidgetsSnapshot(configs = configs, cachedRates = cachedRates)
+    }
+
+    override suspend fun saveWidgetConfig(appWidgetId: Int, config: WidgetConfig) {
+        val stored = config.toStored()
+        dataStore.edit { prefs ->
+            val updated = decodeWidgetConfigs(prefs[WIDGET_CONFIGS_KEY]).toMutableMap()
+            updated[appWidgetId.toString()] = stored
+            prefs[WIDGET_CONFIGS_KEY] = json.encodeToString(widgetConfigsSerializer, updated)
+        }
+    }
+
+    override suspend fun deleteWidgetConfigs(appWidgetIds: IntArray) {
+        if (appWidgetIds.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = decodeWidgetConfigs(prefs[WIDGET_CONFIGS_KEY])
+            if (current.isEmpty()) return@edit
+            val updated = current.toMutableMap()
+            var removed = false
+            for (id in appWidgetIds) {
+                if (updated.remove(id.toString()) != null) {
+                    removed = true
+                }
+            }
+            if (!removed) return@edit
+            if (updated.isEmpty()) {
+                prefs.remove(WIDGET_CONFIGS_KEY)
+            } else {
+                prefs[WIDGET_CONFIGS_KEY] = json.encodeToString(widgetConfigsSerializer, updated)
+            }
+        }
+    }
+
+    private suspend fun readPreferences(): Preferences = dataStore.data
+        .catch { e ->
+            if (e is IOException) emit(emptyPreferences()) else throw e
+        }
+        .first()
+
+    private fun decodeWidgetConfigs(raw: String?): Map<String, StoredWidgetConfig> =
+        raw?.let {
+            runCatching { json.decodeFromString(widgetConfigsSerializer, it) }.getOrNull()
+        }.orEmpty()
+
     companion object {
         private val UI_STATE_KEY = stringPreferencesKey("ui_state")
         private val CACHED_RATES_KEY = stringPreferencesKey("cached_rates")
+        private val WIDGET_CONFIGS_KEY = stringPreferencesKey("widget_configs")
+        private val widgetConfigsSerializer = MapSerializer(String.serializer(), StoredWidgetConfig.serializer())
 
         fun corruptionHandler(): ReplaceFileCorruptionHandler<Preferences> =
             ReplaceFileCorruptionHandler { emptyPreferences() }

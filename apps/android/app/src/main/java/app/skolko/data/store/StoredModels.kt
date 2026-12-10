@@ -2,9 +2,12 @@ package app.skolko.data.store
 
 import app.skolko.domain.AppUiData
 import app.skolko.domain.CurrencyGroup
+import app.skolko.domain.CurrencyPair
 import app.skolko.domain.CurrencyRow
 import app.skolko.domain.RatesSnapshot
 import app.skolko.domain.ThemeMode
+import app.skolko.domain.WidgetConfig
+import app.skolko.domain.WidgetConfigValidator
 import kotlinx.serialization.Serializable
 import java.math.BigDecimal
 import java.util.Locale
@@ -36,6 +39,17 @@ data class StoredRates(
     val base: String,
     val rates: Map<String, String>,
     val fetchedAtMillis: Long,
+)
+
+@Serializable
+data class StoredCurrencyPair(
+    val from: String,
+    val to: String,
+)
+
+@Serializable
+data class StoredWidgetConfig(
+    val pairs: List<StoredCurrencyPair>,
 )
 
 internal fun AppUiData.toStored(): StoredUiState = StoredUiState(
@@ -115,4 +129,17 @@ internal fun StoredRates.toDomainOrNull(): RatesSnapshot? {
         rates = parsed,
         fetchedAtMillis = fetchedAtMillis,
     )
+}
+
+internal fun WidgetConfig.toStored(): StoredWidgetConfig = StoredWidgetConfig(
+    pairs = WidgetConfigValidator.sanitize(pairs).map { pair ->
+        StoredCurrencyPair(from = pair.from, to = pair.to)
+    },
+)
+
+internal fun StoredWidgetConfig.toDomainOrNull(): WidgetConfig? {
+    val sanitized = WidgetConfigValidator.sanitize(
+        pairs.map { CurrencyPair(from = it.from, to = it.to) },
+    )
+    return if (sanitized.isEmpty()) null else WidgetConfig(pairs = sanitized)
 }

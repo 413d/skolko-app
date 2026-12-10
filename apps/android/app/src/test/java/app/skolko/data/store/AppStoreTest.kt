@@ -7,9 +7,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.skolko.domain.AppUiData
 import app.skolko.domain.CurrencyGroup
+import app.skolko.domain.CurrencyPair
 import app.skolko.domain.CurrencyRow
 import app.skolko.domain.RatesSnapshot
 import app.skolko.domain.ThemeMode
+import app.skolko.domain.WidgetConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -257,5 +259,96 @@ class AppStoreTest {
         } finally {
             Locale.setDefault(originalLocale)
         }
+    }
+
+    @Test
+    fun saveLoadAndDeleteWidgetConfigsPreservesOtherWidgetsAndAppData() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) {
+            tempFolder.newFile("skolko_prefs.preferences_pb")
+        }
+        val store = DataStoreAppStore(dataStore, json)
+
+        val rates = RatesSnapshot(
+            base = "USD",
+            rates = mapOf("USD" to BigDecimal("1"), "EUR" to BigDecimal("0.92"), "BTC" to BigDecimal("0.00001")),
+            fetchedAtMillis = 555_000L,
+        )
+        val uiData = AppUiData(
+            groups = listOf(
+                CurrencyGroup("g1", "Fiat", listOf(CurrencyRow("r1", "USD"), CurrencyRow("r2", "EUR"))),
+            ),
+            selectedGroupId = "g1",
+            themeMode = ThemeMode.DARK,
+        )
+        store.saveCachedRates(rates)
+        store.saveUiState(uiData)
+
+        val config10 = WidgetConfig(listOf(CurrencyPair("USD", "EUR"), CurrencyPair("BTC", "USD")))
+        val config20 = WidgetConfig(listOf(CurrencyPair("EUR", "USD")))
+        store.saveWidgetConfig(10, config10)
+        store.saveWidgetConfig(20, config20)
+
+        assertEquals(config10, store.loadWidgetConfig(10))
+        assertNull(store.loadWidgetConfig(99))
+
+        val snapshot = store.loadWidgetsSnapshot(intArrayOf(10, 20, 99))
+        assertEquals(mapOf(10 to config10, 20 to config20), snapshot.configs)
+        assertEquals(rates, snapshot.cachedRates)
+
+        store.deleteWidgetConfigs(intArrayOf(10))
+        assertNull(store.loadWidgetConfig(10))
+        assertEquals(config20, store.loadWidgetConfig(20))
+
+        val initial = store.loadInitial()
+        assertEquals(uiData, initial.uiData)
+        assertEquals(rates, initial.cachedRates)
+    }
+
+    @Test
+    fun corruptAndOutOfBoundsWidgetConfigsSanitizeSafely() = runTest {
+        val dataStore = PreferenceDataStoreFactory.create(scope = backgroundScope) {
+            tempFolder.newFile("skolko_prefs.preferences_pb")
+        }
+        dataStore.edit { prefs ->
+            prefs[stringPreferencesKey("widget_configs")] = "{not valid json"
+        }
+        val store = DataStoreAppStore(dataStore, json)
+        assertNull(store.loadWidgetConfig(1))
+        assertEquals("Fiat", store.loadInitial().uiData.groups.first().name)
+
+        dataStore.edit { prefs ->
+            prefs[stringPreferencesKey("widget_configs")] = """
+                {
+                  "5": {
+                    "pairs": [
+                      {"from": "usd", "to": "eur"},
+                      {"from": "USD", "to": "USD"},
+                      {"from": "USD", "to": "EUR"},
+                      {"from": "btc", "to": "usd"},
+                      {"from": "eth", "to": "usd"},
+                      {"from": "gbp", "to": "usd"},
+                      {"from": "jpy", "to": "usd"},
+                      {"from": "cad", "to": "usd"}
+                    ]
+                  },
+                  "6": { "pairs": [{"from": "USD", "to": "USD"}] }
+                }
+            """.trimIndent()
+        }
+
+        val loaded5 = store.loadWidgetConfig(5)
+        assertEquals(
+            WidgetConfig(
+                listOf(
+                    CurrencyPair("USD", "EUR"),
+                    CurrencyPair("BTC", "USD"),
+                    CurrencyPair("ETH", "USD"),
+                    CurrencyPair("GBP", "USD"),
+                    CurrencyPair("JPY", "USD"),
+                ),
+            ),
+            loaded5,
+        )
+        assertNull(store.loadWidgetConfig(6))
     }
 }

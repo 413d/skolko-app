@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import app.skolko.data.RatesRepository
 import app.skolko.data.store.AppStore
 import app.skolko.data.store.InitialSnapshot
+import app.skolko.data.store.WidgetsSnapshot
 import app.skolko.domain.AppUiData
 import app.skolko.domain.Converter
 import app.skolko.domain.CurrencyGroup
@@ -11,6 +12,7 @@ import app.skolko.domain.CurrencyRow
 import app.skolko.domain.GroupNameResult
 import app.skolko.domain.RatesSnapshot
 import app.skolko.domain.ThemeMode
+import app.skolko.domain.WidgetConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -752,6 +754,15 @@ class ConverterViewModelTest {
         }
 
         override suspend fun saveCachedRates(rates: RatesSnapshot) = Unit
+
+        override suspend fun loadWidgetConfig(appWidgetId: Int): WidgetConfig? = null
+
+        override suspend fun loadWidgetsSnapshot(appWidgetIds: IntArray): WidgetsSnapshot =
+            WidgetsSnapshot(configs = emptyMap(), cachedRates = initial.cachedRates)
+
+        override suspend fun saveWidgetConfig(appWidgetId: Int, config: WidgetConfig) = Unit
+
+        override suspend fun deleteWidgetConfigs(appWidgetIds: IntArray) = Unit
     }
 
     private class FakeRatesRepository(

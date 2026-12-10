@@ -3,10 +3,12 @@ package app.skolko.data
 import app.skolko.data.rates.RatesSource
 import app.skolko.data.store.AppStore
 import app.skolko.data.store.InitialSnapshot
+import app.skolko.data.store.WidgetsSnapshot
 import app.skolko.domain.AppUiData
 import app.skolko.domain.CurrencyGroup
 import app.skolko.domain.CurrencyRow
 import app.skolko.domain.RatesSnapshot
+import app.skolko.domain.WidgetConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -161,6 +163,40 @@ class RatesRepositoryTest {
         assertEquals(1, fetchCalls)
     }
 
+    @Test
+    fun onRatesUpdatedCalledOnSuccessfulRefreshOnly() = runTest {
+        var now = 10_000_000L
+        var shouldFail = false
+        var updateCallbacks = 0
+        val repo = DefaultRatesRepository(
+            source = FakeSource {
+                if (shouldFail) throw IOException("network down")
+                snapshot(fetchedAt = now)
+            },
+            store = FakeStore(),
+            clock = { now },
+            onRatesUpdated = { updateCallbacks++ },
+        )
+
+        assertTrue(repo.refresh(force = false).isSuccess)
+        assertEquals(1, updateCallbacks)
+
+        // Within TTL: skipped, callback must not fire again
+        now += 60_000L
+        assertTrue(repo.refresh(force = false).isSuccess)
+        assertEquals(1, updateCallbacks)
+
+        // Failure: callback must not fire
+        shouldFail = true
+        assertTrue(repo.refresh(force = true).isFailure)
+        assertEquals(1, updateCallbacks)
+
+        // Forced success: callback fires
+        shouldFail = false
+        assertTrue(repo.refresh(force = true).isSuccess)
+        assertEquals(2, updateCallbacks)
+    }
+
     private class FakeSource(private val block: suspend () -> RatesSnapshot) : RatesSource {
         override suspend fun fetchLatest(): RatesSnapshot = block()
     }
@@ -181,5 +217,14 @@ class RatesRepositoryTest {
         override suspend fun saveCachedRates(rates: RatesSnapshot) {
             savedRates += rates
         }
+
+        override suspend fun loadWidgetConfig(appWidgetId: Int): WidgetConfig? = null
+
+        override suspend fun loadWidgetsSnapshot(appWidgetIds: IntArray): WidgetsSnapshot =
+            WidgetsSnapshot(configs = emptyMap(), cachedRates = savedRates.lastOrNull())
+
+        override suspend fun saveWidgetConfig(appWidgetId: Int, config: WidgetConfig) = Unit
+
+        override suspend fun deleteWidgetConfigs(appWidgetIds: IntArray) = Unit
     }
 }

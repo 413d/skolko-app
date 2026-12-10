@@ -20,6 +20,7 @@ class DefaultRatesRepository(
     private val source: RatesSource,
     private val store: AppStore,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val onRatesUpdated: () -> Unit = {},
 ) : RatesRepository {
 
     private val _rates = MutableStateFlow<RatesSnapshot?>(null)
@@ -42,6 +43,13 @@ class DefaultRatesRepository(
             val fresh = source.fetchLatest()
             store.saveCachedRates(fresh)
             _rates.value = fresh
+            try {
+                onRatesUpdated()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Widget sync failure must not fail the rates refresh.
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
