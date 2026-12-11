@@ -87,8 +87,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-home-cache-cleanup: true
 
       - name: Decode release keystore
         env:
@@ -125,12 +123,6 @@ jobs:
           (cd "$RUNNER_TEMP/release-assets" && sha256sum "$apk_name" > SHA256SUMS.txt)
           echo "apk_name=$apk_name" >> "$GITHUB_OUTPUT"
 
-      - name: Attest APK build provenance
-        if: ${{ !github.event.repository.private }}
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: ${{ runner.temp }}/release-assets/${{ steps.assets.outputs.apk_name }}
-
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -148,3 +140,15 @@ jobs:
               --title "Skolko Android v${{ steps.version.outputs.name }}" \
               --generate-notes
           fi
+
+      - name: Attest APK build provenance
+        id: attest
+        if: ${{ !github.event.repository.private }}
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ runner.temp }}/release-assets/${{ steps.assets.outputs.apk_name }}
+
+      - name: Warn if provenance attestation failed
+        if: ${{ steps.attest.outcome == 'failure' }}
+        run: echo "::warning::Build provenance attestation failed (upstream Sigstore transparency log error); GitHub Release was still published."
