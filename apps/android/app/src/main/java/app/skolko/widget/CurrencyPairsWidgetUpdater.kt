@@ -5,9 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.ColorRes
 import androidx.core.net.toUri
 import app.skolko.App
 import app.skolko.MainActivity
@@ -32,8 +34,12 @@ internal data class WidgetSizing(
     val compactWidth: Boolean,
     val compactVertical: Boolean,
     val pairTextSizeSp: Float,
+    val quoteTextSizeSp: Float,
     val rateTextSizeSp: Float,
     val statusTextSizeSp: Float,
+    val horizontalPaddingDp: Int,
+    val verticalPaddingDp: Int,
+    val rowVerticalPaddingDp: Int,
 )
 
 object WidgetRenderStateBuilder {
@@ -90,6 +96,8 @@ object CurrencyPairsWidgetUpdater {
     private const val REQUEST_CODE_OPEN_APP = 10_000
     private const val REQUEST_CODE_REFRESH = 10_001
     private const val REQUEST_CODE_CONFIG_OFFSET = 20_000
+    private const val REFRESHING_ICON_ALPHA = 115
+    private const val FULL_ICON_ALPHA = 255
 
     private val refreshInFlight = AtomicBoolean(false)
     private val updateMutex = Mutex()
@@ -108,6 +116,13 @@ object CurrencyPairsWidgetUpdater {
         R.id.widget_pair_3,
         R.id.widget_pair_4,
     )
+    private val QUOTE_TEXT_IDS = intArrayOf(
+        R.id.widget_quote_0,
+        R.id.widget_quote_1,
+        R.id.widget_quote_2,
+        R.id.widget_quote_3,
+        R.id.widget_quote_4,
+    )
     private val RATE_TEXT_IDS = intArrayOf(
         R.id.widget_rate_0,
         R.id.widget_rate_1,
@@ -119,6 +134,14 @@ object CurrencyPairsWidgetUpdater {
     internal fun isCompactWidth(minWidthDp: Int): Boolean =
         minWidthDp <= 0 || minWidthDp < COMPACT_WIDTH_THRESHOLD_DP
 
+    internal fun formatQuoteLabel(to: String, compact: Boolean): String =
+        if (compact) "/$to" else " / $to"
+
+    internal fun formatPairLabel(from: String, to: String, compact: Boolean): String =
+        "$from${formatQuoteLabel(to, compact)}"
+
+    internal fun isMissingRate(formattedRate: String): Boolean = formattedRate == "—"
+
     internal fun resolveSizing(
         minWidthDp: Int,
         minHeightDp: Int,
@@ -126,25 +149,53 @@ object CurrencyPairsWidgetUpdater {
     ): WidgetSizing {
         val compactWidth = isCompactWidth(minWidthDp)
         val shortHeight = minHeightDp <= 0 || minHeightDp < SHORT_HEIGHT_THRESHOLD_DP
-        val compactVertical = compactWidth || (shortHeight && rowCount >= 4)
-        val pairSize = when {
-            compactVertical -> 11f
-            shortHeight -> 12.5f
-            else -> 13.5f
+        val denseRows = shortHeight && rowCount >= 4
+        return when {
+            denseRows -> WidgetSizing(
+                compactWidth = compactWidth,
+                compactVertical = true,
+                pairTextSizeSp = 11.5f,
+                quoteTextSizeSp = 11f,
+                rateTextSizeSp = 12f,
+                statusTextSizeSp = 11f,
+                horizontalPaddingDp = if (compactWidth) 12 else 16,
+                verticalPaddingDp = 8,
+                rowVerticalPaddingDp = 0,
+            )
+            compactWidth -> WidgetSizing(
+                compactWidth = true,
+                compactVertical = false,
+                pairTextSizeSp = if (shortHeight) 12.5f else 14f,
+                quoteTextSizeSp = if (shortHeight) 11f else 12f,
+                rateTextSizeSp = if (shortHeight) 13.5f else 15f,
+                statusTextSizeSp = 11f,
+                horizontalPaddingDp = 12,
+                verticalPaddingDp = if (shortHeight) 10 else 14,
+                rowVerticalPaddingDp = if (shortHeight) 2 else 4,
+            )
+            shortHeight -> WidgetSizing(
+                compactWidth = false,
+                compactVertical = false,
+                pairTextSizeSp = 14f,
+                quoteTextSizeSp = 12f,
+                rateTextSizeSp = 15f,
+                statusTextSizeSp = 11.5f,
+                horizontalPaddingDp = 16,
+                verticalPaddingDp = 12,
+                rowVerticalPaddingDp = 2,
+            )
+            else -> WidgetSizing(
+                compactWidth = false,
+                compactVertical = false,
+                pairTextSizeSp = 15.5f,
+                quoteTextSizeSp = 13f,
+                rateTextSizeSp = 16.5f,
+                statusTextSizeSp = 12f,
+                horizontalPaddingDp = 18,
+                verticalPaddingDp = 16,
+                rowVerticalPaddingDp = 4,
+            )
         }
-        val rateSize = when {
-            compactVertical -> 11f
-            shortHeight -> 13f
-            else -> 14f
-        }
-        val statusSize = if (compactWidth) 11f else 12f
-        return WidgetSizing(
-            compactWidth = compactWidth,
-            compactVertical = compactVertical,
-            pairTextSizeSp = pairSize,
-            rateTextSizeSp = rateSize,
-            statusTextSizeSp = statusSize,
-        )
     }
 
     internal suspend fun executeBoundedRefresh(
@@ -267,6 +318,10 @@ object CurrencyPairsWidgetUpdater {
         sizing: WidgetSizing,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_currency_pairs)
+        val horizontalPx = dpToPx(context, sizing.horizontalPaddingDp)
+        val verticalPx = dpToPx(context, sizing.verticalPaddingDp)
+        val rowVerticalPx = dpToPx(context, sizing.rowVerticalPaddingDp)
+        views.setViewPadding(android.R.id.background, horizontalPx, verticalPx, horizontalPx, verticalPx)
 
         if (!state.isConfigured || state.rows.isEmpty()) {
             views.setViewVisibility(R.id.widget_empty_hint, View.VISIBLE)
@@ -281,10 +336,19 @@ object CurrencyPairsWidgetUpdater {
                     views.setViewVisibility(ROW_CONTAINER_IDS[i], View.GONE)
                 } else {
                     views.setViewVisibility(ROW_CONTAINER_IDS[i], View.VISIBLE)
-                    views.setTextViewText(PAIR_TEXT_IDS[i], "${row.from}/${row.to}")
+                    views.setViewPadding(ROW_CONTAINER_IDS[i], 0, rowVerticalPx, 0, rowVerticalPx)
+                    views.setTextViewText(PAIR_TEXT_IDS[i], row.from)
+                    views.setTextViewText(QUOTE_TEXT_IDS[i], formatQuoteLabel(row.to, state.compact))
                     views.setTextViewText(RATE_TEXT_IDS[i], row.formattedRate)
                     views.setTextViewTextSize(PAIR_TEXT_IDS[i], TypedValue.COMPLEX_UNIT_SP, sizing.pairTextSizeSp)
+                    views.setTextViewTextSize(QUOTE_TEXT_IDS[i], TypedValue.COMPLEX_UNIT_SP, sizing.quoteTextSizeSp)
                     views.setTextViewTextSize(RATE_TEXT_IDS[i], TypedValue.COMPLEX_UNIT_SP, sizing.rateTextSizeSp)
+                    val rateColorRes = if (isMissingRate(row.formattedRate)) {
+                        R.color.widget_text_secondary
+                    } else {
+                        R.color.widget_text_primary
+                    }
+                    setTextColorResource(views, context, RATE_TEXT_IDS[i], rateColorRes)
                 }
             }
         }
@@ -306,18 +370,43 @@ object CurrencyPairsWidgetUpdater {
         }
         views.setTextViewText(R.id.widget_status, statusText)
         views.setTextViewTextSize(R.id.widget_status, TypedValue.COMPLEX_UNIT_SP, sizing.statusTextSizeSp)
+        views.setInt(
+            R.id.widget_btn_refresh,
+            "setImageAlpha",
+            if (state.isRefreshing) REFRESHING_ICON_ALPHA else FULL_ICON_ALPHA,
+        )
 
-        val configPendingIntent = buildConfigPendingIntent(context, appWidgetId)
         val bodyPendingIntent = if (state.isConfigured) {
             buildOpenAppPendingIntent(context)
         } else {
-            configPendingIntent
+            buildConfigPendingIntent(context, appWidgetId)
         }
+        views.setOnClickPendingIntent(android.R.id.background, bodyPendingIntent)
         views.setOnClickPendingIntent(R.id.widget_pairs_container, bodyPendingIntent)
-        views.setOnClickPendingIntent(R.id.widget_btn_settings, configPendingIntent)
+        views.setOnClickPendingIntent(R.id.widget_status, bodyPendingIntent)
         views.setOnClickPendingIntent(R.id.widget_btn_refresh, buildRefreshPendingIntent(context))
 
         return views
+    }
+
+    private fun dpToPx(context: Context, dp: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp.toFloat(),
+            context.resources.displayMetrics,
+        ).toInt()
+
+    private fun setTextColorResource(
+        views: RemoteViews,
+        context: Context,
+        viewId: Int,
+        @ColorRes colorRes: Int,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setTextColor", colorRes)
+        } else {
+            views.setTextColor(viewId, context.getColor(colorRes))
+        }
     }
 
     private fun buildOpenAppPendingIntent(context: Context): PendingIntent {

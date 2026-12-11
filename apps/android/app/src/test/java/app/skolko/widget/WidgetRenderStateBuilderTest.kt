@@ -176,15 +176,31 @@ class WidgetRenderStateBuilderTest {
     }
 
     @Test
-    fun resolveSizingKeepsFiveRowsCompactOnShortWideTilesAndRoomyWhenTall() {
-        val twoByTwo = CurrencyPairsWidgetUpdater.resolveSizing(
+    fun resolveSizingAdaptsTypographyAndPaddingAcrossTileSizes() {
+        val twoByTwoDefault = CurrencyPairsWidgetUpdater.resolveSizing(
+            minWidthDp = 110,
+            minHeightDp = 110,
+            rowCount = 3,
+        )
+        assertTrue(twoByTwoDefault.compactWidth)
+        assertFalse(twoByTwoDefault.compactVertical)
+        assertEquals(12.5f, twoByTwoDefault.pairTextSizeSp, 0.01f)
+        assertEquals(13.5f, twoByTwoDefault.rateTextSizeSp, 0.01f)
+        assertEquals(12, twoByTwoDefault.horizontalPaddingDp)
+        assertEquals(10, twoByTwoDefault.verticalPaddingDp)
+        assertEquals(2, twoByTwoDefault.rowVerticalPaddingDp)
+
+        val twoByTwoFiveRows = CurrencyPairsWidgetUpdater.resolveSizing(
             minWidthDp = 110,
             minHeightDp = 110,
             rowCount = 5,
         )
-        assertTrue(twoByTwo.compactWidth)
-        assertTrue(twoByTwo.compactVertical)
-        assertEquals(11f, twoByTwo.pairTextSizeSp, 0.01f)
+        assertTrue(twoByTwoFiveRows.compactWidth)
+        assertTrue(twoByTwoFiveRows.compactVertical)
+        assertEquals(11.5f, twoByTwoFiveRows.pairTextSizeSp, 0.01f)
+        assertEquals(12f, twoByTwoFiveRows.rateTextSizeSp, 0.01f)
+        assertEquals(8, twoByTwoFiveRows.verticalPaddingDp)
+        assertEquals(0, twoByTwoFiveRows.rowVerticalPaddingDp)
 
         val fourByTwoFiveRows = CurrencyPairsWidgetUpdater.resolveSizing(
             minWidthDp = 280,
@@ -193,7 +209,10 @@ class WidgetRenderStateBuilderTest {
         )
         assertFalse(fourByTwoFiveRows.compactWidth)
         assertTrue(fourByTwoFiveRows.compactVertical)
-        assertEquals(11f, fourByTwoFiveRows.pairTextSizeSp, 0.01f)
+        assertEquals(11.5f, fourByTwoFiveRows.pairTextSizeSp, 0.01f)
+        assertEquals(16, fourByTwoFiveRows.horizontalPaddingDp)
+        assertEquals(8, fourByTwoFiveRows.verticalPaddingDp)
+        assertEquals(0, fourByTwoFiveRows.rowVerticalPaddingDp)
 
         val fourByThreeFiveRows = CurrencyPairsWidgetUpdater.resolveSizing(
             minWidthDp = 280,
@@ -202,7 +221,24 @@ class WidgetRenderStateBuilderTest {
         )
         assertFalse(fourByThreeFiveRows.compactWidth)
         assertFalse(fourByThreeFiveRows.compactVertical)
-        assertEquals(13.5f, fourByThreeFiveRows.pairTextSizeSp, 0.01f)
+        assertEquals(15.5f, fourByThreeFiveRows.pairTextSizeSp, 0.01f)
+        assertEquals(16.5f, fourByThreeFiveRows.rateTextSizeSp, 0.01f)
+        assertEquals(18, fourByThreeFiveRows.horizontalPaddingDp)
+        assertEquals(16, fourByThreeFiveRows.verticalPaddingDp)
+        assertEquals(4, fourByThreeFiveRows.rowVerticalPaddingDp)
+    }
+
+    @Test
+    fun formatPairLabelUsesCompactSlashAndWideSpacedSlash() {
+        assertEquals("USD/EUR", CurrencyPairsWidgetUpdater.formatPairLabel("USD", "EUR", compact = true))
+        assertEquals("USD / EUR", CurrencyPairsWidgetUpdater.formatPairLabel("USD", "EUR", compact = false))
+    }
+
+    @Test
+    fun isMissingRateMatchesPlaceholderDashOnly() {
+        assertTrue(CurrencyPairsWidgetUpdater.isMissingRate("—"))
+        assertFalse(CurrencyPairsWidgetUpdater.isMissingRate("0.9234"))
+        assertFalse(CurrencyPairsWidgetUpdater.isMissingRate(""))
     }
 
     @Test

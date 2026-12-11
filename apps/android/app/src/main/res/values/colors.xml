@@ -2,8 +2,8 @@
 <resources>
     <color name="skolko_splash_fg">#171412</color>
     <color name="widget_surface">#FFFFFF</color>
-    <color name="widget_border">#E2DFD9</color>
+    <color name="widget_button_surface">#ECEAE5</color>
+    <color name="widget_button_ripple">#E2DFD9</color>
     <color name="widget_text_primary">#171412</color>
     <color name="widget_text_secondary">#6F6963</color>
-    <color name="widget_divider">#E2DFD9</color>
 </resources>
