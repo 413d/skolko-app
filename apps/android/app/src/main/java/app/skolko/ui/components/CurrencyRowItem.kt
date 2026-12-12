@@ -10,6 +10,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,14 +41,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.isOutOfBounds
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
@@ -57,6 +68,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -85,11 +97,14 @@ fun CurrencyRowItem(
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
     val clipboard = LocalClipboard.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val currentRow by rememberUpdatedState(row)
 
-    var isFocused by remember { mutableStateOf(false) }
+    var isFocused by remember(row.id) { mutableStateOf(false) }
+    var textLayoutResult by remember(row.id) { mutableStateOf<TextLayoutResult?>(null) }
     var fieldValue by remember(row.id) {
         mutableStateOf(
             TextFieldValue(if (row.isActive) row.editAmount else row.displayAmount),
@@ -218,7 +233,7 @@ fun CurrencyRowItem(
                 Column(
                     modifier = Modifier
                         .clip(MaterialTheme.shapes.small)
-                        .clickable(onClick = onPickCurrency)
+                        .clickable(enabled = !isDragging, onClick = onPickCurrency)
                         .padding(vertical = 2.dp, horizontal = 2.dp)
                         .semantics { contentDescription = "$changeCurrencyDesc: ${row.currencyCode}" },
                 ) {
@@ -258,7 +273,20 @@ fun CurrencyRowItem(
                     modifier = Modifier.weight(1f),
                 ) {
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .pointerInput(isFocused) {
+                                if (isFocused) return@pointerInput
+                                awaitEachGesture {
+                                    val tapOffset = awaitUnfocusedAmountTap() ?: return@awaitEachGesture
+                                    fieldValue = resolveUnfocusedTapFieldValue(
+                                        row = currentRow,
+                                        tapOffset = tapOffset,
+                                        layoutResult = textLayoutResult,
+                                    )
+                                    focusRequester.requestFocus()
+                                }
+                            },
                         contentAlignment = Alignment.CenterEnd,
                     ) {
                         if (currentText.isEmpty()) {
@@ -286,6 +314,7 @@ fun CurrencyRowItem(
                                     onAmountChange(nextFieldValue.text)
                                 }
                             },
+                            onTextLayout = { textLayoutResult = it },
                             singleLine = true,
                             textStyle = SkolkoAmountTextStyle.copy(
                                 textAlign = TextAlign.End,
@@ -305,6 +334,7 @@ fun CurrencyRowItem(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .focusRequester(focusRequester)
                                 .padding(vertical = 8.dp)
                                 .onFocusChanged { focusState ->
                                     isFocused = focusState.isFocused
@@ -416,6 +446,53 @@ internal fun canSwipeCopyRow(row: CurrencyRowUi): Boolean =
     row.clipboardText != null && !row.isRateMissing
 
 internal fun canLongPressDragRow(isFocused: Boolean): Boolean = !isFocused
+
+internal suspend fun AwaitPointerEventScope.awaitUnfocusedAmountTap(): Offset? {
+    // Consume DOWN on Initial pass so BasicTextField does not hijack long-press for text selection,
+    // then advance past DOWN's own Final pass before waiting for an unconsumed UP on Final.
+    val down = awaitFirstDown(pass = PointerEventPass.Initial)
+    down.consume()
+    awaitPointerEvent(PointerEventPass.Final)
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Final)
+        if (event.changes.any { it.isConsumed || it.isOutOfBounds(size, extendedTouchPadding) }) {
+            return null
+        }
+        if (event.changes.all { it.changedToUp() }) {
+            val up = event.changes[0]
+            up.consume()
+            return up.position
+        }
+        if (event.changes.none { it.pressed }) {
+            return null
+        }
+    }
+}
+
+internal fun resolveUnfocusedTapFieldValue(
+    row: CurrencyRowUi,
+    tapOffset: Offset,
+    layoutResult: TextLayoutResult?,
+): TextFieldValue {
+    val targetText = row.editAmount
+    if (targetText.isEmpty() ||
+        row.displayAmount != targetText ||
+        layoutResult == null ||
+        layoutResult.lineCount == 0 ||
+        layoutResult.layoutInput.text.text != targetText
+    ) {
+        return TextFieldValue(text = targetText, selection = TextRange(targetText.length))
+    }
+    val lineLeft = layoutResult.getLineLeft(0)
+    val lineRight = layoutResult.getLineRight(0)
+    val cursorOffset = if (tapOffset.x in lineLeft..lineRight) {
+        val midY = (layoutResult.getLineTop(0) + layoutResult.getLineBottom(0)) / 2f
+        layoutResult.getOffsetForPosition(Offset(tapOffset.x, midY)).coerceIn(0, targetText.length)
+    } else {
+        targetText.length
+    }
+    return TextFieldValue(text = targetText, selection = TextRange(cursorOffset))
+}
 
 internal fun syncRowFieldValue(
     fieldValue: TextFieldValue,

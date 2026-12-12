@@ -95,4 +95,12 @@ class ConverterScreenTest {
             Class.forName("androidx.compose.ui.tooling.ComposeViewAdapter")
         }
     }
+
+    @Test
+    fun shouldClearFocusOnImeTransitionOnlyWhenImeCloses() {
+        assertFalse(shouldClearFocusOnImeTransition(wasImeVisible = false, imeVisible = false))
+        assertFalse(shouldClearFocusOnImeTransition(wasImeVisible = false, imeVisible = true))
+        assertFalse(shouldClearFocusOnImeTransition(wasImeVisible = true, imeVisible = true))
+        assertTrue(shouldClearFocusOnImeTransition(wasImeVisible = true, imeVisible = false))
+    }
 }

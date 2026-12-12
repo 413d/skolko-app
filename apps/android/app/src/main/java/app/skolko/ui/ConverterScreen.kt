@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -97,6 +99,7 @@ fun ConverterScreen(
     var deleteGroupId by remember { mutableStateOf<String?>(null) }
 
     val resources = LocalResources.current
+    val focusManager = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -109,6 +112,13 @@ fun ConverterScreen(
 
     val bodyState = resolveCardBodyState(state)
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    var wasImeVisible by remember { mutableStateOf(imeVisible) }
+    LaunchedEffect(imeVisible) {
+        if (shouldClearFocusOnImeTransition(wasImeVisible, imeVisible)) {
+            focusManager.clearFocus()
+        }
+        wasImeVisible = imeVisible
+    }
     val showAddFab = state.loaded &&
         (bodyState == CardBodyState.ROWS || bodyState == CardBodyState.EMPTY_GROUP) &&
         state.availableCurrencies.isNotEmpty() &&
@@ -262,6 +272,7 @@ fun ConverterScreen(
                                             Modifier.longPressDraggableHandle(
                                                 enabled = enabled,
                                                 onDragStarted = {
+                                                    focusManager.clearFocus()
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 },
                                                 onDragStopped = {
@@ -496,3 +507,8 @@ internal fun resolveCardBodyState(state: ConverterUiState): CardBodyState = when
     state.rows.isEmpty() -> CardBodyState.EMPTY_GROUP
     else -> CardBodyState.ROWS
 }
+
+internal fun shouldClearFocusOnImeTransition(
+    wasImeVisible: Boolean,
+    imeVisible: Boolean,
+): Boolean = wasImeVisible && !imeVisible
